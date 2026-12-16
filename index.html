@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>香港水浸風險圖 | HK Flood Risk Map</title>
+  <meta name="description" content="全港 5 米官方 LiDAR 3D 水浸風險地圖：支援全港屋苑地址搜尋、2030–2100 氣候變化海平面及重現期推算、渠務署三大官方易水浸地點及天文台實時警告、雨量與潮位。" />
+  <meta name="theme-color" content="#060b14" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="香港水浸風險圖 | HK Flood Risk Map" />
+  <meta property="og:description" content="輸入任何香港屋苑或點擊地圖，即時查閱地政總署 5m LiDAR 高程、2030–2100 氣候推算水深、渠務署 281 個官方易水浸地點及天文台實時警告。" />
+  <meta property="og:image" content="./og-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="香港水浸風險圖 | HK Flood Risk Map" />
+  <meta name="twitter:description" content="Official 5m HK LiDAR 3D Terrain · 2030–2100 Climate Sea Level & Return Period Projections · All 3 DSD Flood-Prone Categories · Live HKO Data." />
+  <meta name="twitter:image" content="./og-preview.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%230ea5e9'/%3E%3Cstop offset='1' stop-color='%232563eb'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M32 12l14 16h-9v6H27v-6h-9L32 12z' fill='%23fff'/%3E%3Cpath d='M10 42c5-3 10-3 15 0s10 3 15 0 10-3 14 0M10 51c5-3 10-3 15 0s10 3 15 0 10-3 14 0' stroke='%23fff' stroke-width='4' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
+  <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" /></noscript>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css?v=20" />
+</head>
+<body class="theme-dark">
+  <!-- Zero-Delay Startup Loading Screen -->
+  <div id="bootOverlay" class="boot-overlay" role="status" aria-live="polite">
+    <div class="boot-card">
+      <div class="boot-logo-wrap">
+        <div class="boot-pulse"></div>
+        <div class="brand-icon boot-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 15c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0" />
+            <path d="M2 19c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0" />
+            <path d="M12 3l6 7h-4v2h-4v-2H6l6-7z" />
+          </svg>
+        </div>
+      </div>
+      <div class="boot-title">香港水浸風險圖</div>
+      <div class="boot-sub">HK Flood Risk Map</div>
+      <div class="boot-bar">
+        <div id="bootBarFill" class="boot-bar-fill" style="width:18%;"></div>
+      </div>
+      <div id="bootStatus" class="boot-status">正在載入 3D 地圖引擎… · Loading 3D Map Engine…</div>
+    </div>
+  </div>
+
+  <!-- Fullscreen 3D WebGL Map Canvas -->
+  <div id="map" role="application" aria-label="Hong Kong 3D Flood Risk Map"></div>
+
+  <!-- Top Navigation & Live HKO Status HUD -->
+  <header class="top-bar">
+    <div class="brand-pill">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 15c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0" />
+          <path d="M2 19c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0" />
+          <path d="M12 3l6 7h-4v2h-4v-2H6l6-7z" />
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1 id="appTitle">香港水浸風險圖</h1>
+        <p id="appSubtitle">風暴及暴雨防災公眾資訊</p>
+      </div>
+    </div>
+
+    <div id="statusBanner" class="status-banner" role="status" aria-live="polite">
+      <span class="status-dot"></span>
+      <span id="statusText" class="status-text">正在連接香港天文台實時數據…</span>
+      <span id="statusMeta" class="status-meta">HKO LIVE</span>
+    </div>
+
+    <div class="top-actions">
+      <button id="mobileToggleBtn" class="btn mobile-toggle-btn" type="button">選單</button>
+      <button id="langBtn" class="btn" type="button" title="Switch Language">EN</button>
+      <button id="themeBtn" class="btn" type="button" title="Toggle Dark / Daylight 3D Map">日間地圖</button>
+      <button id="resetCamBtn" class="btn btn-icon-only" type="button" title="Reset 3D View">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+      </button>
+      <button id="donateBtn" class="btn donate-btn hidden" type="button" title="自願打賞 / Voluntary Tip">♥ <span id="donateBtnLabel">打賞</span></button>
+      <button id="guideBtn" class="btn btn-primary" type="button">防災指南 &amp; 資料來源</button>
+    </div>
+  </header>
+
+  <!-- Left 3D Controls & Discovery Sidebar -->
+  <aside id="sidebar" class="sidebar">
+    <!-- Search & Check Near Me -->
+    <section class="panel">
+      <div class="search-wrap">
+        <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
+        <input id="searchInput" class="search-input" type="search" autocomplete="off" placeholder="搜尋地區、屋邨或黑點（如：大澳、柴灣、黃大仙）…" />
+      </div>
+      <div id="searchResults" class="search-results hidden"></div>
+
+      <div class="near-me-row">
+        <button id="nearMeBtn" class="btn near-me-btn" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+          </svg>
+          <span id="nearMeLabel">定位檢查附近風險</span>
+        </button>
+        <div id="nearMeMsg" class="near-me-msg hidden"></div>
+      </div>
+    </section>
+
+    <!-- Climate Change Projection (2030-2100 + Return Period) & Custom mPD Simulator -->
+    <section class="panel">
+      <div class="panel-header" style="margin-bottom:8px;">
+        <span id="surgeTitle" class="panel-title">氣候海平面與重現期模擬</span>
+        <div class="mode-switch" role="tablist" aria-label="Simulation Mode">
+          <button id="modeClimateBtn" class="mode-tab active" type="button" role="tab" aria-selected="true">氣候推算</button>
+          <button id="modeCustomBtn" class="mode-tab" type="button" role="tab" aria-selected="false">自訂 mPD</button>
+        </div>
+      </div>
+
+      <!-- Tab 1: IPCC AR6 / DSD 4-Station Climate Change Projection -->
+      <div id="climateControls" class="climate-controls">
+        <div class="ctrl-sublabel" id="climateYearLabel">推算年份 (IPCC AR6)</div>
+        <div id="climateYearRow" class="chip-grid-5"></div>
+
+        <div id="climateSspWrap" class="climate-dual-row">
+          <div>
+            <div class="ctrl-sublabel" id="climateSspLabel">排放情景</div>
+            <div id="climateSspRow" class="seg-pair"></div>
+          </div>
+          <div>
+            <div class="ctrl-sublabel" id="climateBoundLabel">推算值</div>
+            <div id="climateBoundRow" class="seg-pair"></div>
+          </div>
+        </div>
+        <div id="climatePresentNote" class="climate-note hidden"></div>
+
+        <div class="ctrl-sublabel" id="climateRpLabel">極端海平面重現期 (Return Period)</div>
+        <div id="climateRpGrid" class="chip-grid-4"></div>
+
+        <div id="climateStationGrid" class="station-grid"></div>
+        <div id="climateMetricsBar" class="climate-metrics-bar"></div>
+        <button id="openAssumptionsBtn" class="assumptions-link-btn" type="button">ℹ️ 模型假設與限制說明</button>
+      </div>
+
+      <!-- Tab 2: Uniform Custom mPD Slider + Historical Typhoon Presets -->
+      <div id="customControls" class="sim-slider-wrap hidden">
+        <div class="custom-level-header">
+          <span id="customLevelLabel" class="ctrl-sublabel" style="margin:0;">全港統一模擬水位 (mPD)</span>
+          <span id="surgeBadge" style="font-size:12.5px;font-weight:800;color:var(--accent-coastal)">+3.4 mPD</span>
+        </div>
+        <input id="surgeSlider" class="sim-range" type="range" min="0" max="7.5" step="0.1" value="3.4" aria-label="Storm surge water level in mPD" />
+        <div id="surgeTicks" class="sim-ticks"></div>
+        <p id="surgeDesc" class="sim-desc"></p>
+      </div>
+    </section>
+
+    <!-- Guided 3D Fly-To Presets -->
+    <section class="panel">
+      <div class="panel-header">
+        <span id="quickFlyTitle" class="panel-title">重點區域 3D 導覽</span>
+        <span id="listCountBadge" style="font-size:11px;color:var(--text-secondary)"></span>
+      </div>
+      <div id="flyGrid" class="fly-grid"></div>
+    </section>
+
+    <!-- 3D Layers Control -->
+    <section class="panel">
+      <div class="panel-header">
+        <span id="layerTitle" class="panel-title">3D LiDAR 圖層控制</span>
+      </div>
+      <div class="layer-list">
+        <label class="layer-toggle">
+          <span class="layer-toggle-left">
+            <span class="dot-tag dot-lidar"></span>
+            <span id="lblLayerLidarFlood">LiDAR 海岸風暴潮模擬層</span>
+          </span>
+          <input id="chkLidarFlood" type="checkbox" checked />
+        </label>
+        <label class="layer-toggle">
+          <span class="layer-toggle-left">
+            <span class="dot-tag dot-pluvial"></span>
+            <span id="lblLayerPluvial">LiDAR 極端暴雨內澇潛勢層</span>
+          </span>
+          <input id="chkPluvial" type="checkbox" checked />
+        </label>
+        <label class="layer-toggle">
+          <span class="layer-toggle-left">
+            <span class="dot-tag dot-coastal"></span>
+            <span id="lblLayerCoastal">渠務署・沿岸低窪／當風區 (26)</span>
+          </span>
+          <input id="chkCoastal" type="checkbox" checked />
+        </label>
+        <label class="layer-toggle">
+          <span class="layer-toggle-left">
+            <span class="dot-tag dot-works"></span>
+            <span id="lblLayerWorks">渠務署・進行中排水工程地點 (16)</span>
+          </span>
+          <input id="chkWorks" type="checkbox" checked />
+        </label>
+        <label class="layer-toggle">
+          <span class="layer-toggle-left">
+            <span class="dot-tag dot-blockage"></span>
+            <span id="lblLayerBlockage">渠務署・容易淤塞地點 (239)</span>
+          </span>
+          <input id="chkBlockage" type="checkbox" checked />
+        </label>
+        <label class="layer-toggle">
+          <span class="layer-toggle-left">
+            <span class="dot-tag dot-urban"></span>
+            <span id="lblLayerUrban">歷史暴雨內澇參考熱點 (12)</span>
+          </span>
+          <input id="chkUrban" type="checkbox" checked />
+        </label>
+        <label class="layer-toggle">
+          <span class="layer-toggle-left">
+            <span class="dot-tag dot-rain"></span>
+            <span id="lblLayerRainfall">實時分區雨量柱 (18區)</span>
+          </span>
+          <input id="chkRainfall" type="checkbox" checked />
+        </label>
+        <label class="layer-toggle">
+          <span class="layer-toggle-left">
+            <span id="lblLayerTerrain">香港 5m LiDAR 3D 立體地形</span>
+          </span>
+          <input id="chkTerrain" type="checkbox" checked />
+        </label>
+        <label class="layer-toggle">
+          <span class="layer-toggle-left">
+            <span id="lblLayerBuildings">3D 建築物模型</span>
+          </span>
+          <input id="chkBuildings" type="checkbox" checked />
+        </label>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Right Preparedness & Location Inspector Drawer -->
+  <aside id="inspector" class="inspector hidden" aria-label="Flood Location Details">
+    <div class="inspector-header">
+      <div>
+        <div id="inspBadge" class="inspector-badge coastal"></div>
+        <h2 id="inspTitle" class="inspector-title"></h2>
+        <p id="inspSub" class="inspector-sub"></p>
+      </div>
+      <button id="closeInspBtn" class="btn btn-icon-only" type="button" aria-label="Close">✕</button>
+    </div>
+
+    <div id="inspectorBody" class="inspector-body"></div>
+
+    <div class="inspector-footer">
+      <button id="shareLocBtn" class="btn btn-primary" type="button">複製此地點分享連結</button>
+    </div>
+  </aside>
+
+  <!-- Bottom Floating Live LiDAR Cursor Telemetry (clean, zero overlap!) -->
+  <div class="bottom-hud">
+    <div id="lidarCursorPill" class="lidar-cursor-pill">
+      <span id="lodBadge" class="lod-badge" title="Zoom-Adaptive LiDAR Granularity">LOD 0 · 100m</span>
+      <span id="cursorElevLabel" style="color:var(--text-secondary)">LiDAR 高程</span>
+      <span id="cursorElevVal" class="lidar-elev-val">-- mPD</span>
+      <span id="cursorElevStatus"></span>
+    </div>
+  </div>
+
+  <!-- Bottom-Left Floating Flood Depth & Pluvial Color Legend -->
+  <div id="depthLegend" class="depth-legend" aria-label="Flood Depth Color Legend">
+    <span id="depthLegendTitle" class="depth-legend-title">預計水深</span>
+    <span class="depth-chip"><span class="depth-swatch sw-1"></span><span id="depthBand0">&lt;0.6m 腳踝</span></span>
+    <span class="depth-chip"><span class="depth-swatch sw-2"></span><span id="depthBand1">0.6–1.5m 齊腰</span></span>
+    <span class="depth-chip"><span class="depth-swatch sw-3"></span><span id="depthBand2">1.5–2.5m 過頭</span></span>
+    <span class="depth-chip"><span class="depth-swatch sw-4"></span><span id="depthBand3">&gt;2.5m 極端</span></span>
+    <span id="depthRainLegendChip" class="depth-chip depth-rain-sep"><span class="depth-swatch sw-rain"></span><span id="depthRainChipText">暴雨內澇</span></span>
+  </div>
+
+  <!-- Mobile Bottom Quick-Action Dock (visible on narrow screens <= 960px) -->
+  <nav id="mobileDock" class="mobile-dock" aria-label="Mobile Quick Controls">
+    <button id="mobScenarioBtn" class="mob-dock-pill" type="button">2050 · 50年</button>
+    <button id="mobNearMeBtn" class="mob-dock-btn mob-dock-accent" type="button">📍 <span id="mobNearLabel">定位查風險</span></button>
+    <button id="mobControlsBtn" class="mob-dock-btn" type="button">☰ <span id="mobCtrlLabel">控制面板</span></button>
+  </nav>
+
+  <!-- Voluntary Donation Modal -->
+  <div id="donateModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="donateTitle">
+    <div class="modal-card donate-card">
+      <div class="modal-header">
+        <h2 id="donateTitle">自願打賞</h2>
+        <button id="closeDonateBtn" class="btn btn-icon-only" type="button">✕</button>
+      </div>
+      <div id="donateContent"></div>
+    </div>
+  </div>
+
+  <!-- About & Emergency Guide Modal -->
+  <div id="guideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modalTitle">關於本站與香港防災資源</h2>
+        <button id="closeModalBtn" class="btn btn-icon-only" type="button">✕</button>
+      </div>
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script type="module" src="./js/app.js?v=20"></script>
+</body>
+</html>

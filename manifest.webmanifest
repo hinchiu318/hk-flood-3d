@@ -1,0 +1,17 @@
+{
+  "name": "香港水浸風險圖 | HK Flood Risk Map",
+  "short_name": "香港水浸風險圖",
+  "description": "Official 5m HK LiDAR 3D Terrain, 2030–2100 Climate Sea Level & Return Period Projections, DSD Flood-Prone Areas & Live HKO Data.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#060b14",
+  "theme_color": "#060b14",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./og-preview.png",
+      "sizes": "1200x630",
+      "type": "image/png"
+    }
+  ]
+}

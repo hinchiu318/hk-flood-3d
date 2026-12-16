@@ -1,0 +1,2399 @@
+{
+  "source_en": "https://www.dsd.gov.hk/EN/Flood_Prevention/Our_Flooding_Situation/Flood_Prone_Areas/Locations_Prone_To_Blockage/index.html",
+  "source_tc": "https://www.dsd.gov.hk/TC/Flood_Prevention/Our_Flooding_Situation/Flood_Prone_Areas/Locations_Prone_To_Blockage/index.html",
+  "pdf_en": "https://www.dsd.gov.hk/uploads/page/CoreBusiness/flood_prevention/flood_prone_areas/Locations%20Prone%20to%20Blockage_26.8.26%28Eng%29_r1.pdf",
+  "pdf_tc": "https://www.dsd.gov.hk/uploads/page/CoreBusiness/flood_prevention/flood_prone_areas/Locations%20Prone%20to%20Blockage_26.8.26(TC)_r1.pdf",
+  "count": 239,
+  "locations": [
+    {
+      "id": "blockage-01",
+      "record_id": "01",
+      "name_en": "Ng Tung River near lot no. 3 and no. 5 in D.D. 52, Fu Tei Au, Sheung Shui",
+      "name_tc": "上水虎地坳梧桐河近丈量約份第52約地段第3號及5號",
+      "lat": 22.513762181,
+      "lng": 114.119791895,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-02",
+      "record_id": "02",
+      "name_en": "Fu Tei Au (Man Kam To Road near lamp post AD6590), Sheung Shui",
+      "name_tc": "上水虎地坳 (文錦渡路近燈柱 AD6590)",
+      "lat": 22.516536659,
+      "lng": 114.1262349,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-03",
+      "record_id": "03",
+      "name_en": "Ping Yuen River (Ta Kwu Ling Tong Fong near lamp post EB5490)",
+      "name_tc": "平原河(打鼓嶺塘坊近燈柱 EB5490)",
+      "lat": 22.537474724,
+      "lng": 114.14982048,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-04",
+      "record_id": "04",
+      "name_en": "Security Grille of Channel Outlet near Border Fence Gate no. 64E, Muk Wu",
+      "name_tc": "木湖排水口近邊境路64E閘口",
+      "lat": 22.54016203,
+      "lng": 114.132875681,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-05",
+      "record_id": "05",
+      "name_en": "Cross road culvert at Ping Che Road near Baptist Assembly",
+      "name_tc": "坪輋路近浸會園雨水渠",
+      "lat": 22.519876385,
+      "lng": 114.165016123,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-06",
+      "record_id": "06",
+      "name_en": "Ping Kong Road near lamp post GD1138",
+      "name_tc": "丙崗路近燈柱GD1138",
+      "lat": 22.491747223,
+      "lng": 114.123066153,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-07",
+      "record_id": "07",
+      "name_en": "Fan Kam Road near Lin Tong Mei lamp post N8922",
+      "name_tc": "粉錦公路近蓮塘尾燈柱N8922",
+      "lat": 22.482180296,
+      "lng": 114.112856994,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-08",
+      "record_id": "08",
+      "name_en": "Kam Tsin Road near lamp post AD1426",
+      "name_tc": "金錢路近燈柱AD1426",
+      "lat": 22.498523467,
+      "lng": 114.108349855,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-09",
+      "record_id": "09",
+      "name_en": "Man Kam To Road near Fu Tei Au",
+      "name_tc": "文錦渡路近虎地坳",
+      "lat": 22.518306278,
+      "lng": 114.125184518,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-10",
+      "record_id": "10",
+      "name_en": "Ping Yuen Road near lamp post CD2034",
+      "name_tc": "坪原路近燈柱CD2034",
+      "lat": 22.533782918,
+      "lng": 114.162254208,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-11",
+      "record_id": "11",
+      "name_en": "Fan Kam Road near On Po Tsuen lamp post AJ1497",
+      "name_tc": "粉錦公路近安圃村燈柱AJ1497",
+      "lat": 22.49039058,
+      "lng": 114.117148508,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-12",
+      "record_id": "12",
+      "name_en": "Sheung Shui Hang Tau Village near Village Office",
+      "name_tc": "上水坑頭村近村公所",
+      "lat": 22.491188258,
+      "lng": 114.10263934,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-13",
+      "record_id": "13",
+      "name_en": "Kong Nga Po Road near lot no. 331 in D.D. 87",
+      "name_tc": "缸瓦甫路近丈量約份第87約地段第 331號",
+      "lat": 22.526229638,
+      "lng": 114.138527617,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-14",
+      "record_id": "14",
+      "name_en": "Kong Nga Po Road near lamp post VA6349",
+      "name_tc": "缸瓦甫路近燈柱VA6349",
+      "lat": 22.533049915,
+      "lng": 114.150200454,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-15",
+      "record_id": "15",
+      "name_en": "Man Kam To Road near Kong Nga Po Road",
+      "name_tc": "文錦渡路近缸瓦甫路",
+      "lat": 22.522892563,
+      "lng": 114.121741891,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-16",
+      "record_id": "16",
+      "name_en": "Cross road drain at Ho Sheung Heung Road near Ma Tso Lung Road",
+      "name_tc": "河上鄉路近馬草壟路雨水渠",
+      "lat": 22.50887914,
+      "lng": 114.103407434,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-17",
+      "record_id": "17",
+      "name_en": "Lin Ma Hang Road roundabout near Heung Yuen Wai Control Point",
+      "name_tc": "蓮麻坑路迴旋處近香園圍管制站",
+      "lat": 22.548573427,
+      "lng": 114.152375184,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-18",
+      "record_id": "18",
+      "name_en": "Cross road culvert at Ping Che Road near Li Uk",
+      "name_tc": "坪輋路近李屋雨水渠",
+      "lat": 22.533330163,
+      "lng": 114.152125128,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-19",
+      "record_id": "19",
+      "name_en": "Tsz Tong Tsuen near Sui Wan Road, Fanling",
+      "name_tc": "粉嶺祠堂村近萃雲路",
+      "lat": 22.498437052,
+      "lng": 114.153870928,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-20",
+      "record_id": "20",
+      "name_en": "Shung Him Tong Tsuen near No. 20 Shung Him Tong, Fanling",
+      "name_tc": "粉嶺崇謙堂村近崇謙堂20號",
+      "lat": 22.497054595,
+      "lng": 114.148778759,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-21",
+      "record_id": "21",
+      "name_en": "Ng Tung River, Kwan Tei North (near lamp post VD2301)",
+      "name_tc": "軍地北梧桐河(近燈柱 VD2301)",
+      "lat": 22.510574538,
+      "lng": 114.158952096,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-22",
+      "record_id": "22",
+      "name_en": "Tong Kung Leng near Lions Pavilion (near lamp post VD7429)",
+      "name_tc": "唐公嶺近獅子亭位置(近燈柱VD7429)",
+      "lat": 22.486684841,
+      "lng": 114.108880431,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-23",
+      "record_id": "23",
+      "name_en": "Junction of San Wan Road, Fanling and Jockey Club Road",
+      "name_tc": "粉嶺新運路與馬會路交界處",
+      "lat": 22.491933564,
+      "lng": 114.144533045,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-24",
+      "record_id": "24",
+      "name_en": "Tan Shan River near Tan Chuk Hang Lo Wai",
+      "name_tc": "丹山河近丹竹坑老圍",
+      "lat": 22.513736164,
+      "lng": 114.176330122,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-25",
+      "record_id": "25",
+      "name_en": "Lam Kam Road near Ping Long Refuse Collection Point",
+      "name_tc": "林錦公路近坪朗垃圾站",
+      "lat": 22.446336167,
+      "lng": 114.132808167,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-26",
+      "record_id": "26",
+      "name_en": "Junction of Ting Kok Road and Chim Uk Road",
+      "name_tc": "汀角路與詹屋路交界處",
+      "lat": 22.46501408,
+      "lng": 114.208199041,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-27",
+      "record_id": "27",
+      "name_en": "Parking area at Yue Kok, Tai Po",
+      "name_tc": "大埔魚角村停車場",
+      "lat": 22.457241922,
+      "lng": 114.177049279,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-28",
+      "record_id": "28",
+      "name_en": "Nam Wan Road MTR bridge underpass",
+      "name_tc": "南運路港鐵橋底",
+      "lat": 22.444743707,
+      "lng": 114.171919916,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-29",
+      "record_id": "29",
+      "name_en": "Tai Po Road - Tai Po Kau near Tsung Tsai Yuen",
+      "name_tc": "大埔公路 - 大埔滘段近松仔園",
+      "lat": 22.433320031,
+      "lng": 114.185218609,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-30",
+      "record_id": "30",
+      "name_en": "Tai Po Road - Yuen Chau Tsai outside Kwong Fuk Park",
+      "name_tc": "大埔公路元洲仔段廣福公園對出",
+      "lat": 22.446044155,
+      "lng": 114.174824583,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-31",
+      "record_id": "31",
+      "name_en": "Chung Nga Road near Hong Kong Red Swastika Society Tai Po Secondary School",
+      "name_tc": "大埔頌雅路近香港紅卍字會大埔卍慈中學",
+      "lat": 22.461007501,
+      "lng": 114.170772878,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-32",
+      "record_id": "32",
+      "name_en": "Sai Sha Road near Kwun Hang",
+      "name_tc": "西沙路近官坑",
+      "lat": 22.428882697,
+      "lng": 114.260469296,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-33",
+      "record_id": "33",
+      "name_en": "Siu Lam Tsuen Subway near junction of Tsing Lam Road",
+      "name_tc": "小欖村行人隧道與青欖路交界",
+      "lat": 22.366671115,
+      "lng": 114.010671742,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-34",
+      "record_id": "34",
+      "name_en": "No. 68-76 Shun Tat Street",
+      "name_tc": "順達街68-76號",
+      "lat": 22.423750775,
+      "lng": 113.992178014,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-35",
+      "record_id": "35",
+      "name_en": "Nai Wai Channel near junction of Castle Peak Road - Lam Tei and Wong Kong Wai Road",
+      "name_tc": "泥圍明渠近青山公路－藍地段與黃崗圍路交界",
+      "lat": 22.422162685,
+      "lng": 113.985507243,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-36",
+      "record_id": "36",
+      "name_en": "Leung King Estate near walkpath to Por Lo Shan",
+      "name_tc": "良景邨近菠蘿山散步徑",
+      "lat": 22.40484549,
+      "lng": 113.959474073,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-37",
+      "record_id": "37",
+      "name_en": "Channel near lamp post AJ0927 in Castle Peak Village",
+      "name_tc": "青山村排水渠近燈柱AJ0927",
+      "lat": 22.388959699,
+      "lng": 113.965373763,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-38",
+      "record_id": "38",
+      "name_en": "Hung Lau sitting-out area entrance near lamp post H0276",
+      "name_tc": "紅樓休憩處入口近燈柱H0276",
+      "lat": 22.377575692,
+      "lng": 113.9611283,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-39",
+      "record_id": "39",
+      "name_en": "No. 41 Yeung Tsing Road",
+      "name_tc": "楊青路41號",
+      "lat": 22.39492955,
+      "lng": 113.965918273,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-40",
+      "record_id": "40",
+      "name_en": "No. 89 Ko Po Tsuen (near lamp post FC0088), Kam Tin",
+      "name_tc": "錦田高埔村89號附近 (近燈柱 FC0088)",
+      "lat": 22.442648635,
+      "lng": 114.05598696,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-41",
+      "record_id": "41",
+      "name_en": "Tai Kong Po Kong Tai Road near lamp post H2744, Pat Heung",
+      "name_tc": "八鄉大江埔江大路近燈柱 H2744",
+      "lat": 22.443002787,
+      "lng": 114.071695052,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-42",
+      "record_id": "42",
+      "name_en": "San Tin - Mai Po near Tam Kon Chau",
+      "name_tc": "新田米埔近担竿洲路",
+      "lat": 22.495103715,
+      "lng": 114.052578967,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-43",
+      "record_id": "43",
+      "name_en": "San Tin West Watercourse near Sam Po Shue",
+      "name_tc": "新田西河近三寶樹",
+      "lat": 22.502933744,
+      "lng": 114.065896326,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-44",
+      "record_id": "44",
+      "name_en": "Chau Tau Tsuen Box Culvert Crossing",
+      "name_tc": "洲頭村箱形暗渠",
+      "lat": 22.505652155,
+      "lng": 114.08033645,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-45",
+      "record_id": "45",
+      "name_en": "Castle Peak Road - San Tin near San Tin Post Office",
+      "name_tc": "青山公路 - 新田段近新田郵政局",
+      "lat": 22.49872462,
+      "lng": 114.078300387,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-46",
+      "record_id": "46",
+      "name_en": "Junction of Castle Peak Road - San Tin and Shek Wu Wai Road",
+      "name_tc": "青山公路 - 新田段與石湖圍路交界",
+      "lat": 22.49556697,
+      "lng": 114.068866251,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-47",
+      "record_id": "47",
+      "name_en": "Box Culvert Crossing near Shek Wu Wai Village",
+      "name_tc": "石湖圍村箱形暗渠",
+      "lat": 22.495172417,
+      "lng": 114.073103681,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-48",
+      "record_id": "48",
+      "name_en": "Inlet to San Tin Stormwater Pumping Station",
+      "name_tc": "新田雨水泵房入水口",
+      "lat": 22.502325113,
+      "lng": 114.074089651,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-49",
+      "record_id": "49",
+      "name_en": "Ha Wan Tsuen Outfall",
+      "name_tc": "下灣村排水口",
+      "lat": 22.515653513,
+      "lng": 114.073418869,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-50",
+      "record_id": "50",
+      "name_en": "Lok Ma Chau Tsuen Outfall",
+      "name_tc": "落馬洲村排水口",
+      "lat": 22.513245531,
+      "lng": 114.078406731,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-51",
+      "record_id": "51",
+      "name_en": "Tseung Kong Wai (near lamp post V6205)",
+      "name_tc": "祥降圍近燈柱V6205",
+      "lat": 22.449321835,
+      "lng": 113.989472562,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-52",
+      "record_id": "52",
+      "name_en": "San Sang Tsuen near lamp post VD2087",
+      "name_tc": "新生村近燈柱VD2087",
+      "lat": 22.441356001,
+      "lng": 113.988608967,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-53",
+      "record_id": "53",
+      "name_en": "Nim Wan Road near Ap Tsai Hang",
+      "name_tc": "稔灣路近鴨仔坑",
+      "lat": 22.438451215,
+      "lng": 113.948901308,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-54",
+      "record_id": "54",
+      "name_en": "Ho Lik Pui near lamp post VG4082",
+      "name_tc": "河瀝背近燈柱VG4082",
+      "lat": 22.440938739,
+      "lng": 114.093942566,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-55",
+      "record_id": "55",
+      "name_en": "Near No. 23 Cheuk Yuen Tsuen",
+      "name_tc": "竹園村23號附近",
+      "lat": 22.476341037,
+      "lng": 114.055841143,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-56",
+      "record_id": "56",
+      "name_en": "Kam Tin Road near Shek Kong Barracks",
+      "name_tc": "錦田公路近石崗軍營",
+      "lat": 22.441564436,
+      "lng": 114.082236297,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-57",
+      "record_id": "57",
+      "name_en": "Shan Ha Tsuen Sitting-out Area",
+      "name_tc": "山廈村休憩處",
+      "lat": 22.432934052,
+      "lng": 114.016936089,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-58",
+      "record_id": "58",
+      "name_en": "Lin Fa Tei near lamp post U8422",
+      "name_tc": "蓮花地近燈柱U8422",
+      "lat": 22.42877988,
+      "lng": 114.086732622,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-59",
+      "record_id": "59",
+      "name_en": "Shung Ching San Tsuen near lamp post VA6813",
+      "name_tc": "崇正新村近燈柱VA6813",
+      "lat": 22.430408028,
+      "lng": 114.029042183,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-60",
+      "record_id": "60",
+      "name_en": "Shui Chiu San Tsuen near lamp post VG4023",
+      "name_tc": "水蕉新村近燈柱VG4023",
+      "lat": 22.42670512,
+      "lng": 114.02857986,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-61",
+      "record_id": "61",
+      "name_en": "Junction of Kam Tin Road and Fan Kam Road",
+      "name_tc": "錦田公路與粉錦公路交界",
+      "lat": 22.441261115,
+      "lng": 114.088803448,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-62",
+      "record_id": "62",
+      "name_en": "Near No. 28 Wo Sang Wai",
+      "name_tc": "和生圍28號附近",
+      "lat": 22.487003552,
+      "lng": 114.05270281,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-63",
+      "record_id": "63",
+      "name_en": "Near No. B6A, Wing Kei Tsuen",
+      "name_tc": "榮基村B6A號附近",
+      "lat": 22.461771373,
+      "lng": 114.051122183,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-64",
+      "record_id": "64",
+      "name_en": "Kam Shui Road North near lamp post AD4942",
+      "name_tc": "金水北路近燈柱AD4942",
+      "lat": 22.437459061,
+      "lng": 114.073195208,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-65",
+      "record_id": "65",
+      "name_en": "Fan Kam Road - Wang Toi Shan near lamp post FB3593",
+      "name_tc": "粉錦公路 - 橫台山近燈柱FB3593",
+      "lat": 22.442716759,
+      "lng": 114.092056893,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-66",
+      "record_id": "66",
+      "name_en": "Shung Ching San Tsuen near lamp post VD9213",
+      "name_tc": "崇正新村近燈柱VD9213",
+      "lat": 22.433261878,
+      "lng": 114.029291721,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-67",
+      "record_id": "67",
+      "name_en": "Kwu Tung Road near lamp post U8071",
+      "name_tc": "古洞路近燈柱U8071",
+      "lat": 22.502747986,
+      "lng": 114.086568154,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-68",
+      "record_id": "68",
+      "name_en": "Fuk Hi Street near Long Ping Road",
+      "name_tc": "福喜街近朗屏路",
+      "lat": 22.452862364,
+      "lng": 114.024355094,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-69",
+      "record_id": "69",
+      "name_en": "Tai Shu Ha Road West near Nam Hang Tsuen Road",
+      "name_tc": "大樹下西路近南坑村路",
+      "lat": 22.424905111,
+      "lng": 114.035361629,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-70",
+      "record_id": "70",
+      "name_en": "Tong Fong Tsuen, Ping Shan (near lamp post V7188)",
+      "name_tc": "屏山塘坊村近燈柱V7188",
+      "lat": 22.442685763,
+      "lng": 114.006957843,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-71",
+      "record_id": "71",
+      "name_en": "San Sham Road near lamp post BD0617",
+      "name_tc": "新深路近燈柱BD0617",
+      "lat": 22.513828285,
+      "lng": 114.071729038,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-72",
+      "record_id": "72",
+      "name_en": "Lau Fau Shan Road near Ping Ha Road",
+      "name_tc": "流浮山道近屏廈路",
+      "lat": 22.461232846,
+      "lng": 113.989388544,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-73",
+      "record_id": "73",
+      "name_en": "Waterloo Road near Vista Panorama (near lamp post AA4865)",
+      "name_tc": "窩打老道近蟠龍閣(近燈柱AA4865)",
+      "lat": 22.34359301,
+      "lng": 114.178961511,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-74",
+      "record_id": "74",
+      "name_en": "Kowloon Tong MTR Station near Suffolk Road",
+      "name_tc": "九龍塘港鐵站近沙福道",
+      "lat": 22.336793,
+      "lng": 114.17792274,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-75",
+      "record_id": "75",
+      "name_en": "No. 2 Cornwall Street near Ede Road Garden",
+      "name_tc": "畢架山歌和老街2號近義德道花園",
+      "lat": 22.340134313,
+      "lng": 114.177825692,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-76",
+      "record_id": "76",
+      "name_en": "Junction of Sung Wong Toi Road and To Kwa Wan Road",
+      "name_tc": "宋皇臺道與土瓜灣道交界",
+      "lat": 22.322171532,
+      "lng": 114.194452218,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-77",
+      "record_id": "77",
+      "name_en": "Junction of Chi Man Street and Princess Margaret Road",
+      "name_tc": "治民街與公主道交界處",
+      "lat": 22.312076282,
+      "lng": 114.176864653,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-78",
+      "record_id": "78",
+      "name_en": "Chung Hau Street outside Ho Man Tin MTR Station Exit B2",
+      "name_tc": "忠孝街何文田港鐵站B2出口",
+      "lat": 22.309150282,
+      "lng": 114.182047261,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-79",
+      "record_id": "79",
+      "name_en": "Junction of Ma Tau Wai Road and Kiang Hsi Street",
+      "name_tc": "馬頭圍道與江西街交界處",
+      "lat": 22.314369713,
+      "lng": 114.18735643,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-80",
+      "record_id": "80",
+      "name_en": "Lung Cheung Road near Lung Ting Lane",
+      "name_tc": "龍翔道近龍庭里",
+      "lat": 22.344288363,
+      "lng": 114.179019768,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-81",
+      "record_id": "81",
+      "name_en": "Chatham Road North near Bulkeley Street",
+      "name_tc": "漆咸道北近寶其利街",
+      "lat": 22.308409735,
+      "lng": 114.183105101,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-82",
+      "record_id": "82",
+      "name_en": "Chatham Road North near Ho Man Tin MTR Station Exit B1",
+      "name_tc": "漆咸道北近何文田港鐵站B1出口",
+      "lat": 22.309050892,
+      "lng": 114.183503045,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-83",
+      "record_id": "83",
+      "name_en": "Wa Fung Street near Chatham Road North",
+      "name_tc": "華豐街近漆咸道北",
+      "lat": 22.307578954,
+      "lng": 114.182134549,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-84",
+      "record_id": "84",
+      "name_en": "Winslow Street near Chatham Road North",
+      "name_tc": "溫斯勞街近漆咸道北",
+      "lat": 22.307407379,
+      "lng": 114.181921029,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-85",
+      "record_id": "85",
+      "name_en": "Ngau Tau Kok Road (between Ngau Tau Kok MTR Station Exit B1 and Leun On Street)",
+      "name_tc": "牛頭角道 -介乎牛頭角港鐵站B1出口與聯安街之間",
+      "lat": 22.315303474,
+      "lng": 114.220064658,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-86",
+      "record_id": "86",
+      "name_en": "Kwun Tong Road near Hong Ning Road",
+      "name_tc": "觀塘觀塘道近康寧道",
+      "lat": 22.313686125,
+      "lng": 114.223218471,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-87",
+      "record_id": "87",
+      "name_en": "Kwong Tin Estate Bus Terminus, Lam Tin",
+      "name_tc": "藍田廣田邨巴士站",
+      "lat": 22.302536252,
+      "lng": 114.241120145,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-88",
+      "record_id": "88",
+      "name_en": "Kwun Tong Road Underpass at junction of Kwun Tong Road and Hoi Yuen Road",
+      "name_tc": "觀塘道與開源道交界的行車隧道",
+      "lat": 22.312104757,
+      "lng": 114.226634271,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-89",
+      "record_id": "89",
+      "name_en": "Fuk Tong Road near Tsui Ping Road, Kwun Tong",
+      "name_tc": "觀塘福塘道近翠屏道",
+      "lat": 22.310948251,
+      "lng": 114.228516705,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-90",
+      "record_id": "90",
+      "name_en": "Drainage intake near Bauhinia Trail, Pik Wan Road, Nam Tin",
+      "name_tc": "藍田碧雲道近洋紫荊徑排水進水口",
+      "lat": 22.301226407,
+      "lng": 114.24213854,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-91",
+      "record_id": "91",
+      "name_en": "Tsui Ping Road (between Kai Lim Road and Kwun Tong Road)",
+      "name_tc": "翠屏道 -介乎佳廉道與觀塘道之間",
+      "lat": 22.311462825,
+      "lng": 114.229050692,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-92",
+      "record_id": "92",
+      "name_en": "Adjacent to the access ramp of Former North Kowloon Magistracy",
+      "name_tc": "前北九龍裁判法院斜道旁",
+      "lat": 22.335175926,
+      "lng": 114.162828249,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-93",
+      "record_id": "93",
+      "name_en": "Junction of Un Chau Street and Hing Wah Street",
+      "name_tc": "元州街與興華街交界",
+      "lat": 22.338823394,
+      "lng": 114.154867889,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-94",
+      "record_id": "94",
+      "name_en": "Junction of Cheung Sha Wan Road and Nam Cheong Street",
+      "name_tc": "長沙灣道與南昌街交界",
+      "lat": 22.329649286,
+      "lng": 114.163721815,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-95",
+      "record_id": "95",
+      "name_en": "Kai Tak Nullah near Shatin Pass Road",
+      "name_tc": "啟德河近沙田坳道",
+      "lat": 22.338688263,
+      "lng": 114.196230729,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-96",
+      "record_id": "96",
+      "name_en": "Lung Cheung Road near Hsin Kuang Centre, Wong Tai Sin",
+      "name_tc": "黃大仙龍翔道近新光購物中心",
+      "lat": 22.341776717,
+      "lng": 114.196240864,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-97",
+      "record_id": "97",
+      "name_en": "Lung Cheung Road near Choi Hung MTR Station Exit C2",
+      "name_tc": "龍翔道近彩虹港鐵站C2出口",
+      "lat": 22.335652197,
+      "lng": 114.207772042,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-98",
+      "record_id": "98",
+      "name_en": "Diamond Hill Tai Hom Road near Plaza Hollywood",
+      "name_tc": "鑽石山大磡道近荷里活廣場",
+      "lat": 22.340529836,
+      "lng": 114.201152651,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-99",
+      "record_id": "99",
+      "name_en": "Lung Cheung Road Outside Wong Tai Sin MTR Exit E",
+      "name_tc": "龍翔道黃大仙港鐵站E出口對出",
+      "lat": 22.341731748,
+      "lng": 114.194639118,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-100",
+      "record_id": "100",
+      "name_en": "Choi Hung Road near entrance of Rhythm Garden",
+      "name_tc": "彩虹道近采頤花園正門",
+      "lat": 22.337585635,
+      "lng": 114.202666468,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-101",
+      "record_id": "101",
+      "name_en": "Chuk Yuen Bus Terminus, Wong Tai Sin",
+      "name_tc": "黃大仙竹園巴士總站",
+      "lat": 22.345335196,
+      "lng": 114.192183512,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-102",
+      "record_id": "102",
+      "name_en": "Nathan Road (between Kansu Street and Saigon Street)",
+      "name_tc": "彌敦道 - 介乎甘肅街與西貢街之間",
+      "lat": 22.30775053,
+      "lng": 114.171361824,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-103",
+      "record_id": "103",
+      "name_en": "Junction of Waterloo Road and Nathan Road, Mong Kok",
+      "name_tc": "旺角窩打老道與彌敦道交界",
+      "lat": 22.313015347,
+      "lng": 114.170653115,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-104",
+      "record_id": "104",
+      "name_en": "Waterloo Road near junction with Wylie Road",
+      "name_tc": "旺角窩打老道近衛理道交界",
+      "lat": 22.316555435,
+      "lng": 114.174011157,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-105",
+      "record_id": "105",
+      "name_en": "Nelson Street (between Sai Yee Street and Fa Yuen Street), Mong Kok",
+      "name_tc": "旺角奶路臣街 - 介乎洗衣街與花園街之間",
+      "lat": 22.318704655,
+      "lng": 114.17154581,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-106",
+      "record_id": "106",
+      "name_en": "Tai Kok Tsui Cherry Street (Westbound) near Sham Mong Road",
+      "name_tc": "大角咀櫻桃街(西行)近深旺道",
+      "lat": 22.317900348,
+      "lng": 114.162082622,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-107",
+      "record_id": "107",
+      "name_en": "Tai Kok Tsui Cherry Street Underpass (Westbound) near Lin Cheung Road",
+      "name_tc": "大角咀櫻桃街地下行車隧道(西行)近連翔道",
+      "lat": 22.317421545,
+      "lng": 114.160209446,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-108",
+      "record_id": "108",
+      "name_en": "Nathan Road (between Boundary Street and Prince Edward Road West), Mong Kok",
+      "name_tc": "旺角彌敦道 - 介乎界限街與太子道西之間",
+      "lat": 22.32511623,
+      "lng": 114.168158047,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-109",
+      "record_id": "109",
+      "name_en": "Chatham Road South (between Granville Road and Austin Avenue)",
+      "name_tc": "漆咸道南 - 介乎加連威老道與柯士甸路之間",
+      "lat": 22.301302765,
+      "lng": 114.176398823,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-110",
+      "record_id": "110",
+      "name_en": "Junction of Cameron Road and Carnarvon Road",
+      "name_tc": "尖沙咀金馬倫道與加拿分道交界",
+      "lat": 22.298963806,
+      "lng": 114.173662146,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-111",
+      "record_id": "111",
+      "name_en": "Kau Wa Keng near Kau Wa Keng San Tsuen, Mei Foo",
+      "name_tc": "美孚九華徑近九華徑新村",
+      "lat": 22.343696188,
+      "lng": 114.13577218,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-112",
+      "record_id": "112",
+      "name_en": "Kau Wa Keng near Lai King Hill Road, Mei Foo",
+      "name_tc": "美孚九華徑近荔景山路",
+      "lat": 22.343931345,
+      "lng": 114.137228261,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-113",
+      "record_id": "113",
+      "name_en": "Tam Kon Shan Road Roundabout, Tsing Yi",
+      "name_tc": "青衣担杆山路迴旋處",
+      "lat": 22.359695631,
+      "lng": 114.102767435,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-114",
+      "record_id": "114",
+      "name_en": "Tsing Yi Road West near Fung Shue Wo Road, Tsing Yi",
+      "name_tc": "青衣青衣西路近楓樹窩路",
+      "lat": 22.357536672,
+      "lng": 114.101341412,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-115",
+      "record_id": "115",
+      "name_en": "Junction of Shek Yam Road and Shek Yi Road, Kwai Chung",
+      "name_tc": "葵涌石蔭路與石宜路交界",
+      "lat": 22.368323464,
+      "lng": 114.139755507,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-116",
+      "record_id": "116",
+      "name_en": "Tsing Yi Heung Sze Wui Road near Tsing Yi Police Married Quarters",
+      "name_tc": "青衣鄉事會路近青衣已婚警察宿舍",
+      "lat": 22.351841157,
+      "lng": 114.107518901,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-117",
+      "record_id": "117",
+      "name_en": "Kwai Chung Interchange near Ching Cheung Road",
+      "name_tc": "葵涌交匯處近呈祥道",
+      "lat": 22.339550396,
+      "lng": 114.132870893,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-118",
+      "record_id": "118",
+      "name_en": "Sha Kok Mei River near lamp post VA9048",
+      "name_tc": "西貢沙角尾河近燈柱 VA9048",
+      "lat": 22.388855267,
+      "lng": 114.268417889,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-119",
+      "record_id": "119",
+      "name_en": "Clearwater Bay Road Pan Long Wan Village near lamp post VE5177",
+      "name_tc": "清水灣道近檳榔灣村近燈柱 VE5177",
+      "lat": 22.317295729,
+      "lng": 114.285424245,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-120",
+      "record_id": "120",
+      "name_en": "Po Hong Road outside Telephone Exchange, Tseung Kwan O",
+      "name_tc": "將軍澳寶康路電話機房對出",
+      "lat": 22.316725104,
+      "lng": 114.257364408,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-121",
+      "record_id": "121",
+      "name_en": "Po Lam Road (between Mau Wu Tsai and Ma Yau Tong) near lamp post EA0494, Tsueng Kwan O",
+      "name_tc": "將軍澳寶琳路 - 介乎茅湖仔與馬油塘之間 近燈柱 EA0494",
+      "lat": 22.318950792,
+      "lng": 114.248494463,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-122",
+      "record_id": "122",
+      "name_en": "Pik Sha Road, Clear Water Bay",
+      "name_tc": "清水灣碧沙路",
+      "lat": 22.320797027,
+      "lng": 114.275303539,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-123",
+      "record_id": "123",
+      "name_en": "Tai Mong Tsai Road near Tso Wo Hang",
+      "name_tc": "大網仔路近早禾坑",
+      "lat": 22.394269878,
+      "lng": 114.288649753,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-124",
+      "record_id": "124",
+      "name_en": "Wan Po Road near Chun Yat Street near lamp post EB4253",
+      "name_tc": "環保大道近駿日街近燈柱 EB4253",
+      "lat": 22.289913099,
+      "lng": 114.274098011,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-125",
+      "record_id": "125",
+      "name_en": "Ma Yau Tong Road Star View Villa near lamp post EB1964",
+      "name_tc": "馬油塘路近駿昇花園近燈柱EB1964",
+      "lat": 22.316405377,
+      "lng": 114.245697906,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-126",
+      "record_id": "126",
+      "name_en": "Po Hong Road near SKH Tseung Kwan O Kei Tak Primary School, Tsueng Kwan O",
+      "name_tc": "將軍澳寶康路近聖公會將軍澳基德小學",
+      "lat": 22.323654109,
+      "lng": 114.252068768,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-127",
+      "record_id": "127",
+      "name_en": "Ying Yip Road near Chap Fuk Road near lamp post BE0877",
+      "name_tc": "影業路近集福路近燈柱 BE0877",
+      "lat": 22.320305907,
+      "lng": 114.26567482,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-128",
+      "record_id": "128",
+      "name_en": "Ho Chung Road near lamp post EA6583",
+      "name_tc": "蠔涌路近燈柱EA6583",
+      "lat": 22.355433459,
+      "lng": 114.250357716,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-129",
+      "record_id": "129",
+      "name_en": "Hiram’s Highway (between Tai Chung Hau Road and Ta Ho Tun Road)",
+      "name_tc": "西貢公路-介乎大涌口路與打蠔墩路之間",
+      "lat": 22.372135272,
+      "lng": 114.26003726,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-130",
+      "record_id": "130",
+      "name_en": "Clearwater Bay Road near lamp post EB8520",
+      "name_tc": "清水灣道近燈柱EB8520",
+      "lat": 22.340673856,
+      "lng": 114.258047969,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-131",
+      "record_id": "131",
+      "name_en": "Hiram's Highway near lamp post EA9639 and Pak Sha Wan Street",
+      "name_tc": "西貢公路近燈柱EA9639及白沙灣街",
+      "lat": 22.363629224,
+      "lng": 114.258634107,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-132",
+      "record_id": "132",
+      "name_en": "Tai Mong Tsai Road near lamp post N2559 and Tai Wan Tsuen",
+      "name_tc": "西貢大網仔路近燈柱N2559及大環村",
+      "lat": 22.394186915,
+      "lng": 114.277472164,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-133",
+      "record_id": "133",
+      "name_en": "Ho Chung New Village near lamp post VE4489, Sai Kung",
+      "name_tc": "西貢蠔涌新村近燈柱VE4489",
+      "lat": 22.354973417,
+      "lng": 114.24921188,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-134",
+      "record_id": "134",
+      "name_en": "Lung Mei Tsuen Road near lamp post VE6427",
+      "name_tc": "龍尾村路近燈柱VE6427",
+      "lat": 22.393405038,
+      "lng": 114.27120795,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-135",
+      "record_id": "135",
+      "name_en": "Wong Chuk Wan Village near lamp post VE2425 , Sai Kung",
+      "name_tc": "西貢黃竹灣村近燈柱VE2425",
+      "lat": 22.397170373,
+      "lng": 114.286156256,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-136",
+      "record_id": "136",
+      "name_en": "Leung Fai Tin Upper Road, Ha Yeung Village near lamp post VA6644",
+      "name_tc": "兩塊田上路近下洋村近燈柱VA6644",
+      "lat": 22.303026497,
+      "lng": 114.286752477,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-137",
+      "record_id": "137",
+      "name_en": "King Yin Lane near lamp post EA5926",
+      "name_tc": "敬賢里近燈柱EA5926",
+      "lat": 22.325483252,
+      "lng": 114.260368706,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-138",
+      "record_id": "138",
+      "name_en": "Tsang Tai Uk Floodwater Storage Pond intake near Tsang Tai Uk village office",
+      "name_tc": "曾大屋蓄洪池集水口近曾大屋村公所",
+      "lat": 22.374079614,
+      "lng": 114.190167033,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-139",
+      "record_id": "139",
+      "name_en": "On Shan Lane intake near Ma On Shan Ambulance Depot",
+      "name_tc": "鞍山里集水口近馬鞍山救護站",
+      "lat": 22.420071683,
+      "lng": 114.233364902,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-140",
+      "record_id": "140",
+      "name_en": "Sha Tin Tau Village open channel near Sha Tin Tau Village sitting out area",
+      "name_tc": "沙田頭村明渠近沙田頭村休憩用地",
+      "lat": 22.374729972,
+      "lng": 114.188060068,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-141",
+      "record_id": "141",
+      "name_en": "Sha Tin Tin Liu Village near lamp post VE2931",
+      "name_tc": "沙田田寮村近燈柱VE2931",
+      "lat": 22.381078566,
+      "lng": 114.185972875,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-142",
+      "record_id": "142",
+      "name_en": "Sha Tin Ha Wo Che Village near lamp post VE6136",
+      "name_tc": "沙田下禾輋村近燈柱VE6136",
+      "lat": 22.389070053,
+      "lng": 114.192741822,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-143",
+      "record_id": "143",
+      "name_en": "Fo Tan Wo Liu Hang Village near lamp post CE1735 and V8160",
+      "name_tc": "火炭禾寮坑村近燈柱CE1735 及 V8160",
+      "lat": 22.398343854,
+      "lng": 114.197472348,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-144",
+      "record_id": "144",
+      "name_en": "Fo Tan Tat Yip Lane near Man Hang",
+      "name_tc": "火炭達業里近蚊坑",
+      "lat": 22.400268067,
+      "lng": 114.190781358,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-145",
+      "record_id": "145",
+      "name_en": "Fo Tan Road near lamp post BE0348",
+      "name_tc": "火炭路近燈柱BE0348",
+      "lat": 22.393503612,
+      "lng": 114.196587923,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-146",
+      "record_id": "146",
+      "name_en": "Drainage Intake at Ma Liu Shui Chek Nai Ping village",
+      "name_tc": "馬料水赤泥坪村進水口",
+      "lat": 22.418562473,
+      "lng": 114.202118074,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-147",
+      "record_id": "147",
+      "name_en": "Tai Po Road near lamp post N6940",
+      "name_tc": "大埔道近燈柱N6940",
+      "lat": 22.353823492,
+      "lng": 114.157457668,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-148",
+      "record_id": "148",
+      "name_en": "On King Street near lamp post EA4765, Sha Tin",
+      "name_tc": "沙田安景街近燈柱EA4765",
+      "lat": 22.393519901,
+      "lng": 114.207872229,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-149",
+      "record_id": "149",
+      "name_en": "Ma Sim Pai Road near Chun Sam Yuen, Tsuen Wan Lo Wai",
+      "name_tc": "荃灣老圍馬閃排路近春三園",
+      "lat": 22.376707594,
+      "lng": 114.121430638,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-150",
+      "record_id": "150",
+      "name_en": "Tsuen Tsing Interchange, Tsuen Wan",
+      "name_tc": "荃灣青荃路交匯處",
+      "lat": 22.362997857,
+      "lng": 114.117523342,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-151",
+      "record_id": "151",
+      "name_en": "Wang Lung Street near Lung Tak Street, Tsuen Wan",
+      "name_tc": "荃灣橫龍街近龍德街",
+      "lat": 22.365273468,
+      "lng": 114.117289359,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-152",
+      "record_id": "152",
+      "name_en": "Tsuen Wan Sheung Kok Shan Road near Western Monastery",
+      "name_tc": "荃灣上角山路近西方寺",
+      "lat": 22.382804237,
+      "lng": 114.12455496,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-153",
+      "record_id": "153",
+      "name_en": "Fu Yung Shan Road near Route Twisk, Tsuen Wan",
+      "name_tc": "荃灣芙蓉山路近荃錦公路",
+      "lat": 22.375974787,
+      "lng": 114.117663493,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-154",
+      "record_id": "154",
+      "name_en": "Sham Tseng Kau Tsuen near nullah",
+      "name_tc": "深井舊村近明渠",
+      "lat": 22.369323298,
+      "lng": 114.05895346,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-155",
+      "record_id": "155",
+      "name_en": "Sharp Street East near Matheson Street",
+      "name_tc": "霎東街近勿地臣街",
+      "lat": 22.278121039,
+      "lng": 114.182705921,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-156",
+      "record_id": "156",
+      "name_en": "Junction of Leighton Road and Canal Road East",
+      "name_tc": "禮頓道與堅拿道東交界處",
+      "lat": 22.276703274,
+      "lng": 114.181289221,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-157",
+      "record_id": "157",
+      "name_en": "Fleming Road (between Thomson Road and Hennessy Road)",
+      "name_tc": "菲林明道 - 介乎譚臣道與軒尼詩道之間",
+      "lat": 22.277461896,
+      "lng": 114.174797889,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-158",
+      "record_id": "158",
+      "name_en": "Hennessy Road near bus lay-by outside Southern Playground",
+      "name_tc": "軒尼詩道近修頓遊樂場外的巴士站",
+      "lat": 22.277443778,
+      "lng": 114.172071327,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-159",
+      "record_id": "159",
+      "name_en": "Junction of Tai Yuen Street and Johnston Road",
+      "name_tc": "太原街與莊士敦道交界處",
+      "lat": 22.276576865,
+      "lng": 114.173177499,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-160",
+      "record_id": "160",
+      "name_en": "Luard Road (between Johnston Road and Thomson Road)",
+      "name_tc": "盧押道 - 介乎莊士敦道和譚臣道之間",
+      "lat": 22.276712279,
+      "lng": 114.171537685,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-161",
+      "record_id": "161",
+      "name_en": "Lockhart Road near O'Brien Road",
+      "name_tc": "駱克道近柯布連道",
+      "lat": 22.27818432,
+      "lng": 114.173235676,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-162",
+      "record_id": "162",
+      "name_en": "Junction of Percival Street and Lockhart Road",
+      "name_tc": "波斯富街與駱克道交界處",
+      "lat": 22.280450954,
+      "lng": 114.18241492,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-163",
+      "record_id": "163",
+      "name_en": "McGregor Street near Tai Yuen Street and junction of Cross Street and Tai Yuen Street",
+      "name_tc": "麥加力歌街近太原街和交加街與太原街交界處",
+      "lat": 22.275095842,
+      "lng": 114.173313378,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-164",
+      "record_id": "164",
+      "name_en": "Morrison Hill Road (between Leighton Road and Wan Chai Road)",
+      "name_tc": "摩利臣山道 - 介乎禮頓道及灣仔道之間",
+      "lat": 22.277317386,
+      "lng": 114.18008606,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-165",
+      "record_id": "165",
+      "name_en": "Convention Avenue near Fleming Road",
+      "name_tc": "會議道近菲林明道",
+      "lat": 22.281670165,
+      "lng": 114.17422533,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-166",
+      "record_id": "166",
+      "name_en": "Wan Chai Road (between Cross Street and Queen's Road East) and Queen's Road East near bus lay-by opposite to Stone Nullah Lane",
+      "name_tc": "灣仔道 - 介乎交加街和皇后大道東之間, 及皇后大道東近石水渠街對面的巴士站",
+      "lat": 22.274445651,
+      "lng": 114.174099327,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-167",
+      "record_id": "167",
+      "name_en": "Russell Street near Times Square",
+      "name_tc": "羅素街近時代廣場",
+      "lat": 22.278924762,
+      "lng": 114.182802986,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-168",
+      "record_id": "168",
+      "name_en": "No. 58-60 Kennedy Road",
+      "name_tc": "堅尼地道58-60號",
+      "lat": 22.274463567,
+      "lng": 114.169441951,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-169",
+      "record_id": "169",
+      "name_en": "No. 1-5 Wun Sha Street Tai Hang",
+      "name_tc": "大坑浣紗街1-5號",
+      "lat": 22.279104737,
+      "lng": 114.192418851,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-170",
+      "record_id": "170",
+      "name_en": "Jaffe Road near Former Wan Chai Police Station",
+      "name_tc": "謝斐道近舊灣仔警署",
+      "lat": 22.278915835,
+      "lng": 114.175331543,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-171",
+      "record_id": "171",
+      "name_en": "Junction of Shelter Street and Causeway Road",
+      "name_tc": "信德街與高士威道交界處",
+      "lat": 22.279619834,
+      "lng": 114.188188304,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-172",
+      "record_id": "172",
+      "name_en": "Leighton Road (between Tung Lo Wan Road and Harven Street)",
+      "name_tc": "禮頓道介乎銅鑼灣道及希雲街之間",
+      "lat": 22.278653638,
+      "lng": 114.186946222,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-173",
+      "record_id": "173",
+      "name_en": "Junction of Tai Hang Road and Perkins Road",
+      "name_tc": "大坑道與白建時道交界處",
+      "lat": 22.270579918,
+      "lng": 114.191234189,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-174",
+      "record_id": "174",
+      "name_en": "Junction of Paterson Street, Irving Street and Pennington Road, and Yee Wo Street",
+      "name_tc": "百德新街,伊榮街與邊寧頓街交界處, 及怡和街",
+      "lat": 22.279565771,
+      "lng": 114.186305875,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-175",
+      "record_id": "175",
+      "name_en": "Queen's Road East (between Wan Chai Park and Morrison Hill Road)",
+      "name_tc": "皇后大道東 - 介乎灣仔公園至摩理臣山道之間",
+      "lat": 22.275041692,
+      "lng": 114.178106615,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-176",
+      "record_id": "176",
+      "name_en": "Junction of Broadwood Road and Wong Nai Chung Road",
+      "name_tc": "樂活道與黃泥涌道交界處",
+      "lat": 22.273948843,
+      "lng": 114.183705138,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-177",
+      "record_id": "177",
+      "name_en": "Wong Nai Chung Road near Hong Kong Cemetery and Hong Kong Jockey Club",
+      "name_tc": "黃泥涌道近香港墳場和香港賽馬會",
+      "lat": 22.271971244,
+      "lng": 114.180105342,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-178",
+      "record_id": "178",
+      "name_en": "Lai Tak Tsuen Road Bus Terminus",
+      "name_tc": "勵德邨道巴士總站",
+      "lat": 22.279935435,
+      "lng": 114.193622145,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-179",
+      "record_id": "179",
+      "name_en": "No. 38 Quarry Bay Street in front of Quarry Bay Municipal Services Building",
+      "name_tc": "鰂魚涌道38號鰂魚涌市政大廈前",
+      "lat": 22.283824719,
+      "lng": 114.211904024,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-180",
+      "record_id": "180",
+      "name_en": "Intake at Fei Tsui Road (DSD) (below Elevated Road of Fung Wah Estate)",
+      "name_tc": "翡翠道的渠務署進水口（峰華邨高架道路下方）",
+      "lat": 22.26108898,
+      "lng": 114.232068692,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-181",
+      "record_id": "181",
+      "name_en": "No. 200 Chai Wan Road",
+      "name_tc": "柴灣道200號",
+      "lat": 22.264727651,
+      "lng": 114.234039665,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-182",
+      "record_id": "182",
+      "name_en": "No. 92 Pan Hoi Street",
+      "name_tc": "濱海街92號",
+      "lat": 22.286289997,
+      "lng": 114.212292786,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-183",
+      "record_id": "183",
+      "name_en": "No. 888 King's Road",
+      "name_tc": "英皇道888號",
+      "lat": 22.288954585,
+      "lng": 114.209663711,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-184",
+      "record_id": "184",
+      "name_en": "No. 16 Chai Wan Road",
+      "name_tc": "柴灣道16號",
+      "lat": 22.275800689,
+      "lng": 114.22971665,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-185",
+      "record_id": "185",
+      "name_en": "Shek O Road near Cape Collision Road",
+      "name_tc": "石澳道近歌連臣角道",
+      "lat": 22.256411776,
+      "lng": 114.230039219,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-186",
+      "record_id": "186",
+      "name_en": "Chai Wan Road Roundabout near Wan Tsui Road",
+      "name_tc": "柴灣道迴旋處近環翠道",
+      "lat": 22.263055807,
+      "lng": 114.237279479,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-187",
+      "record_id": "187",
+      "name_en": "Junction of Kam Wa Street and Shau Kei Wan Main Street East",
+      "name_tc": "金華街與筲箕灣東大街交界處",
+      "lat": 22.277778224,
+      "lng": 114.230251063,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-188",
+      "record_id": "188",
+      "name_en": "Fu Hong Street and Sun Yip Street, Siu Sai Wan",
+      "name_tc": "小西灣富康街與新業街",
+      "lat": 22.266709194,
+      "lng": 114.247274444,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-189",
+      "record_id": "189",
+      "name_en": "Junction of Des Voeux Road West and Chiu Kwong Street",
+      "name_tc": "德輔道西與朝光街交界處",
+      "lat": 22.287617056,
+      "lng": 114.139388677,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-190",
+      "record_id": "190",
+      "name_en": "Junction of Des Voeux Road West and Eastern Street",
+      "name_tc": "德輔道西與東邊街交界處",
+      "lat": 22.287879898,
+      "lng": 114.143784424,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-191",
+      "record_id": "191",
+      "name_en": "May Road near Chatham Path",
+      "name_tc": "梅道近漆咸徑",
+      "lat": 22.273613535,
+      "lng": 114.156120042,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-192",
+      "record_id": "192",
+      "name_en": "Junction of Queen's Road Central and Ice House Street",
+      "name_tc": "中環皇后大道中與雪廠街交界處",
+      "lat": 22.2802603,
+      "lng": 114.157865651,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-193",
+      "record_id": "193",
+      "name_en": "Queensway near Cotton Tree Drive",
+      "name_tc": "金鐘道靠近紅棉路",
+      "lat": 22.27908682,
+      "lng": 114.162824136,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-194",
+      "record_id": "194",
+      "name_en": "Intake of open nullah at Justice Drive near The Miller Theatre",
+      "name_tc": "正義道近麥禮賢劇場明渠進水口",
+      "lat": 22.274869702,
+      "lng": 114.165250279,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-195",
+      "record_id": "195",
+      "name_en": "Robinson Road near Glenealy roundabout",
+      "name_tc": "羅便臣道近己連拿利迴旋處",
+      "lat": 22.278074268,
+      "lng": 114.153159935,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-196",
+      "record_id": "196",
+      "name_en": "Kennedy Road near Macdonnell Road",
+      "name_tc": "堅尼地道近麥當勞道",
+      "lat": 22.276088546,
+      "lng": 114.161698889,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-197",
+      "record_id": "197",
+      "name_en": "Pok Fu Lam Road near Pokfield Road",
+      "name_tc": "薄扶林道近蒲飛路",
+      "lat": 22.281582729,
+      "lng": 114.132025437,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-198",
+      "record_id": "198",
+      "name_en": "No. 62G and No. 64A Conduit Road",
+      "name_tc": "干德道62G及64A號",
+      "lat": 22.281983097,
+      "lng": 114.144785258,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-199",
+      "record_id": "199",
+      "name_en": "Des Voeux Road Central near Morrison Street",
+      "name_tc": "德輔道中近摩利臣街",
+      "lat": 22.286941938,
+      "lng": 114.150480215,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-200",
+      "record_id": "200",
+      "name_en": "Jervois Street and Bonham Strand West near Morrison Street",
+      "name_tc": "蘇杭街及文咸西街近摩利臣街",
+      "lat": 22.285957531,
+      "lng": 114.150063142,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-201",
+      "record_id": "201",
+      "name_en": "Wing Lok Street (between Rumsey Street and Des Voeux Road West)",
+      "name_tc": "永樂街- 介乎林士街和德輔道西之間",
+      "lat": 22.285858676,
+      "lng": 114.153168329,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-202",
+      "record_id": "202",
+      "name_en": "Ko Shing Street near Queen's Street",
+      "name_tc": "高陞街近皇后街",
+      "lat": 22.287410958,
+      "lng": 114.147161441,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-203",
+      "record_id": "203",
+      "name_en": "Hillier Street near Bonham Strand",
+      "name_tc": "禧利街近文咸東街",
+      "lat": 22.285732036,
+      "lng": 114.151761322,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-204",
+      "record_id": "204",
+      "name_en": "Junction of Belchers Street and Collinson Street",
+      "name_tc": "卑路乍街與歌連臣街交界處",
+      "lat": 22.285700814,
+      "lng": 114.132451085,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-205",
+      "record_id": "205",
+      "name_en": "Junction of Queen's Road West and Hill Road",
+      "name_tc": "皇后大道西與山道交界處",
+      "lat": 22.286089864,
+      "lng": 114.135216507,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-206",
+      "record_id": "206",
+      "name_en": "Pok Fu Lam Road near Hill Road Flyover",
+      "name_tc": "薄扶林道近山道天橋",
+      "lat": 22.283868378,
+      "lng": 114.135411235,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-207",
+      "record_id": "207",
+      "name_en": "Kennedy Road near Borrett Road",
+      "name_tc": "堅尼地道近波老道",
+      "lat": 22.276007406,
+      "lng": 114.163231968,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-208",
+      "record_id": "208",
+      "name_en": "Junction of Connaught Road West near Water Street",
+      "name_tc": "干諾道西近水街交界處",
+      "lat": 22.288050336,
+      "lng": 114.138573442,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-209",
+      "record_id": "209",
+      "name_en": "Magazine Gap Road near May Road",
+      "name_tc": "馬己仙峽道近梅道",
+      "lat": 22.273252587,
+      "lng": 114.158429357,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-210",
+      "record_id": "210",
+      "name_en": "No. 8 - 38 Tai Tam Road",
+      "name_tc": "大潭道8號至38號",
+      "lat": 22.225269103,
+      "lng": 114.215361853,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-211",
+      "record_id": "211",
+      "name_en": "Island Road adjoining Deep Water Bay Road",
+      "name_tc": "香島道與深水灣道交界處",
+      "lat": 22.246062069,
+      "lng": 114.18567306,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-212",
+      "record_id": "212",
+      "name_en": "No. 113 Repulse Bay Road and No. 33 Beach Road",
+      "name_tc": "淺水灣道113號和海灘道33號",
+      "lat": 22.237500025,
+      "lng": 114.19657568,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-213",
+      "record_id": "213",
+      "name_en": "Big Wave Bay Village near Entrances",
+      "name_tc": "大浪灣村近村口",
+      "lat": 22.245677812,
+      "lng": 114.244867806,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-214",
+      "record_id": "214",
+      "name_en": "Aberdeen Praya Road near Old Main Street Aberdeen",
+      "name_tc": "香港仔海傍道近香港仔舊大街",
+      "lat": 22.24705436,
+      "lng": 114.156075443,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-215",
+      "record_id": "215",
+      "name_en": "Pok Fu Lam Village near Entrances",
+      "name_tc": "薄扶林村近村口",
+      "lat": 22.259693726,
+      "lng": 114.136951242,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-216",
+      "record_id": "216",
+      "name_en": "Junction of Shek Pai Wan Road and Aberdeen Praya Road",
+      "name_tc": "石排灣道及香港仔海傍道交界處",
+      "lat": 22.249319353,
+      "lng": 114.145442669,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-217",
+      "record_id": "217",
+      "name_en": "Junction of Wong Chuk Hang Road and Nam Long Shan Road",
+      "name_tc": "黃竹坑道與南朗山道交界處",
+      "lat": 22.248581539,
+      "lng": 114.166484478,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-218",
+      "record_id": "218",
+      "name_en": "Wong Chuk Hang Road near San Wai Tsuen",
+      "name_tc": "黃竹坑道靠近新圍村",
+      "lat": 22.248500591,
+      "lng": 114.176311674,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-219",
+      "record_id": "219",
+      "name_en": "Wong Chuk Hang Road near Ocean Park Road",
+      "name_tc": "黃竹坑道近海洋公園道",
+      "lat": 22.250478205,
+      "lng": 114.171024506,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-220",
+      "record_id": "220",
+      "name_en": "Wah Fu Road (between Wah King Street and Waterfall Bay Road)",
+      "name_tc": "華富道 - 介乎華景街和瀑布灣道之間",
+      "lat": 22.252875325,
+      "lng": 114.135944229,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-221",
+      "record_id": "221",
+      "name_en": "Aberdeen Main Road (between Aberdeen Reservoir Road and Wu Pak Street)",
+      "name_tc": "香港仔大道- 介乎香港仔水塘道和湖北街之間",
+      "lat": 22.248706919,
+      "lng": 114.155658053,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-222",
+      "record_id": "222",
+      "name_en": "Tsung Man Street near Aberdeen Praya Road",
+      "name_tc": "崇文街近香港仔大道",
+      "lat": 22.249944071,
+      "lng": 114.155279521,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-223",
+      "record_id": "223",
+      "name_en": "Ocean Park Road near Hong Kong Police College",
+      "name_tc": "海洋公園道近香港警察學院",
+      "lat": 22.24852759,
+      "lng": 114.171296217,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-224",
+      "record_id": "224",
+      "name_en": "Pok Fu Lam Road near Sassoon Road",
+      "name_tc": "薄扶林道近沙宣道",
+      "lat": 22.270420368,
+      "lng": 114.130282527,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-225",
+      "record_id": "225",
+      "name_en": "Tung Chung Road near Ha Ling Pei Village",
+      "name_tc": "東涌道靠近下嶺皮村",
+      "lat": 22.277958492,
+      "lng": 113.934568898,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-226",
+      "record_id": "226",
+      "name_en": "Drainage intake beside Cheung Tung Road, Tung Chung near lamp post FB7377",
+      "name_tc": "東涌翔東路旁近燈柱FB7377的進水口",
+      "lat": 22.292108428,
+      "lng": 113.952749267,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-227",
+      "record_id": "227",
+      "name_en": "Drainage intake beside Cheung Tung Road, Tung Chung near lamp post FB7376",
+      "name_tc": "東涌翔東路旁近燈柱FB7376的進水口",
+      "lat": 22.292406838,
+      "lng": 113.953039912,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-228",
+      "record_id": "228",
+      "name_en": "Drainage intake beside Cheung Tung Road, Tung Chung near lamp post FB7373",
+      "name_tc": "東涌翔東路旁近燈柱FB7373的進水口",
+      "lat": 22.293392477,
+      "lng": 113.953989347,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-229",
+      "record_id": "229",
+      "name_en": "Ham Tin Sun Tsuen near vehicular bridge, Pui O",
+      "name_tc": "貝澳鹹田新村近行車橋",
+      "lat": 22.242177334,
+      "lng": 113.979961314,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-230",
+      "record_id": "230",
+      "name_en": "Ling Tsui Tau Village near Cul-de-sac, Mui Wo",
+      "name_tc": "梅窩嶺咀頭村近盡頭路",
+      "lat": 22.266486636,
+      "lng": 113.994451635,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-231",
+      "record_id": "231",
+      "name_en": "Cheung Fu Street near drainage inlet, Lantau Island",
+      "name_tc": "大嶼山長富街近進水口",
+      "lat": 22.236754105,
+      "lng": 113.948617783,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-232",
+      "record_id": "232",
+      "name_en": "Cheung Tung Road near Siu Ho Wan Water Treatment Works",
+      "name_tc": "翔東路靠近小蠔灣濾水廠",
+      "lat": 22.313555316,
+      "lng": 113.995545515,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-233",
+      "record_id": "233",
+      "name_en": "Tung Chung Eastern Interchange (roundabout connecting North Lantau Highway and Yu Tung Road)",
+      "name_tc": "東涌東交匯處（北大嶼山公路連接裕東路迴旋處）",
+      "lat": 22.289012193,
+      "lng": 113.947184213,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-234",
+      "record_id": "234",
+      "name_en": "South Lantau Road near Tong Fuk Village bus stop",
+      "name_tc": "嶼南路靠近塘福村巴士站",
+      "lat": 22.227663763,
+      "lng": 113.932385699,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-235",
+      "record_id": "235",
+      "name_en": "Chi Ma Wan Road near Shap Long Kau Tsuen, Lantau Island",
+      "name_tc": "大嶼山芝麻灣道近十塱舊村",
+      "lat": 22.239064593,
+      "lng": 113.990015263,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-236",
+      "record_id": "236",
+      "name_en": "Junction of Hai Wing Road and Lung Ma Road",
+      "name_tc": "凱榮路與龍馬路交界處",
+      "lat": 22.50551696,
+      "lng": 114.154452893,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-237",
+      "record_id": "237",
+      "name_en": "No. 1-25 A Kung Ngam Road, Shau Kei Wan",
+      "name_tc": "筲箕灣亞公岩道1-25號",
+      "lat": 22.277488826,
+      "lng": 114.23150265,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-238",
+      "record_id": "238",
+      "name_en": "Rockhill Street near Kennedy Town MTR station",
+      "name_tc": "石山街近堅尼地城港鐵站",
+      "lat": 22.282196026,
+      "lng": 114.129259774,
+      "url_en": "",
+      "url_tc": ""
+    },
+    {
+      "id": "blockage-239",
+      "record_id": "239",
+      "name_en": "The Duchess of Kent Children's Hospital at Sandy Bay",
+      "name_tc": "大口環根德公爵夫人兒童醫院",
+      "lat": 22.271014378,
+      "lng": 114.123723356,
+      "url_en": "",
+      "url_tc": ""
+    }
+  ]
+}

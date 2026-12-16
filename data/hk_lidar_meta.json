@@ -1,0 +1,16 @@
+{
+  "source": "Hong Kong Lands Department 5m Territory-Wide LiDAR DTM (Whole_HK_DTM_5m)",
+  "vertical_datum": "Hong Kong Principal Datum (mPD)",
+  "bounds": [
+    113.82,
+    22.15,
+    114.44,
+    22.57
+  ],
+  "width": 2200,
+  "height": 1600,
+  "encoding": {
+    "elev_formula": "((R * 256 + G) / 50.0) - 20.0",
+    "surge_channel": "B: 0=ocean, 1..250=coastal_connected_min_surge_mPD*25, 255=high_or_inland"
+  }
+}

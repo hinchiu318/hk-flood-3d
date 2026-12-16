@@ -1,0 +1,707 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": 1,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.02001180000002,
+          22.364778630000046
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "1",
+        "LOCATION_EN": "Luen On San Tsuen, Tai Lam",
+        "LOCATION_TC": "大欖聯安新村",
+        "LOCATION_SC": "大榄联安新村",
+        "SHAPE": "Point",
+        "LATITUDE": 22.36477863,
+        "LONGITUDE": 114.0200118,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 1
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 2,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          113.99829470000009,
+          22.37465547000005
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "2",
+        "LOCATION_EN": "Kar Wo Lei, Tuen Mun",
+        "LOCATION_TC": "屯門嘉和里",
+        "LOCATION_SC": "屯门嘉和里",
+        "SHAPE": "Point",
+        "LATITUDE": 22.37465547,
+        "LONGITUDE": 113.9982947,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 2
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 3,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.02708940000002,
+          22.44931402000003
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "3",
+        "LOCATION_EN": "Yuen Long Central Low-lying Areas (Tai Tseng Wai, Chung Hau Yu Man San Tsuen, Shan Pui Tsuen, Wang Chau, Yuen Long Town Centre)",
+        "LOCATION_TC": "元朗中部低窪地區﹝大井圍、涌口漁民新村、山貝村、橫洲、元朗市中心﹞",
+        "LOCATION_SC": "元朗中部低洼地区﹝大井围、涌口渔民新村、山贝村、横洲、元朗市中心﹞",
+        "SHAPE": "Point",
+        "LATITUDE": 22.44931402,
+        "LONGITUDE": 114.0270894,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 3
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 4,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          113.97893240000008,
+          22.464274750000072
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "4",
+        "LOCATION_EN": "Yuen Long North West Low-lying Coastal Areas (Sha Kiu Tsuen, Fu Tso Tsuen, Lau Fau Shan, Hang Hau Tsuen, Sheung Pak Nai, Ha Pak Nai)",
+        "LOCATION_TC": "元朗西北部沿岸低窪地區﹝沙橋村、虎草村、流浮山、坑口村、上白泥、下白泥﹞",
+        "LOCATION_SC": "元朗西北部沿岸低洼地区﹝沙桥村、虎草村、流浮山、坑口村、上白泥、下白泥﹞",
+        "SHAPE": "Point",
+        "LATITUDE": 22.46427475,
+        "LONGITUDE": 113.9789324,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 4
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 5,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.22066840000002,
+          22.542952300000024
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "5",
+        "LOCATION_EN": "Sha Tau Kok Town (Chung Ying Street, Kong Ha)",
+        "LOCATION_TC": "沙頭角市﹝中英街、崗下﹞",
+        "LOCATION_SC": "沙头角市﹝中英街、岗下﹞",
+        "SHAPE": "Point",
+        "LATITUDE": 22.5429523,
+        "LONGITUDE": 114.2206684,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 5
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 6,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.29511690000004,
+          22.542249190000064
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "6",
+        "LOCATION_EN": "Kat O West Low-lying Areas (Kat O Fisherman Village)",
+        "LOCATION_TC": "吉澳西部低窪地區﹝吉澳漁民村﹞",
+        "LOCATION_SC": "吉澳西部低洼地区﹝吉澳渔民村﹞",
+        "SHAPE": "Point",
+        "LATITUDE": 22.54224919,
+        "LONGITUDE": 114.2951169,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 6
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 7,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.06580670000005,
+          22.36703882000006
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "7",
+        "LOCATION_EN": "Sham Tseng San Tsuen",
+        "LOCATION_TC": "深井新村",
+        "LOCATION_SC": "深井新村",
+        "SHAPE": "Point",
+        "LATITUDE": 22.36703882,
+        "LONGITUDE": 114.0658067,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 8,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.2284049000001,
+          22.42765742000006
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "8",
+        "LOCATION_EN": "To Tau Wan Village, Ma On Shan",
+        "LOCATION_TC": "馬鞍山渡頭灣村",
+        "LOCATION_SC": "马鞍山渡头湾村",
+        "SHAPE": "Point",
+        "LATITUDE": 22.42765742,
+        "LONGITUDE": 114.2284049,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 8
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 9,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.21646890000011,
+          22.451903940000022
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "9",
+        "LOCATION_EN": "Sam Mun Tsai New Village, Tai Po",
+        "LOCATION_TC": "大埔三門仔新村",
+        "LOCATION_SC": "大埔三门仔新村",
+        "SHAPE": "Point",
+        "LATITUDE": 22.45190394,
+        "LONGITUDE": 114.2164689,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 9
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 10,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.17194660000007,
+          22.45190874000008
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "10",
+        "LOCATION_EN": "Tai Po Market (near Lam Tsuen River)",
+        "LOCATION_TC": "大埔墟﹝近林村河﹞",
+        "LOCATION_SC": "大埔墟﹝近林村河﹞",
+        "SHAPE": "Point",
+        "LATITUDE": 22.45190874,
+        "LONGITUDE": 114.1719466,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 10
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 11,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.27332420000005,
+          22.38500915000003
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "11",
+        "LOCATION_EN": "Sai Kung Town Centre and Tui Min Hoi",
+        "LOCATION_TC": "西貢市中心及對面海",
+        "LOCATION_SC": "西贡市中心及对面海",
+        "SHAPE": "Point",
+        "LATITUDE": 22.38500915,
+        "LONGITUDE": 114.2733242,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 11
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 12,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.26006740000003,
+          22.353312170000038
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "12",
+        "LOCATION_EN": "Nam Wai/Heung Chung, Sai Kung",
+        "LOCATION_TC": "西貢南圍/ 響鐘",
+        "LOCATION_SC": "西贡南围/ 响钟",
+        "SHAPE": "Point",
+        "LATITUDE": 22.35331217,
+        "LONGITUDE": 114.2600674,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 12
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 13,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.2600374000001,
+          22.302754440000058
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "13",
+        "LOCATION_EN": "Tseung Kwan O South (Tseung Kwan O Waterfront Park)",
+        "LOCATION_TC": "將軍澳南﹝將軍澳海濱公園﹞",
+        "LOCATION_SC": "将军澳南﹝将军澳海滨公园﹞",
+        "SHAPE": "Point",
+        "LATITUDE": 22.30275444,
+        "LONGITUDE": 114.2600374,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 13
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 14,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.23870780000004,
+          22.287871490000043
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "14",
+        "LOCATION_EN": "Lei Yue Mun (Ma Wan Tsuen, Sam Ka Tsuen)",
+        "LOCATION_TC": "鯉魚門﹝馬環村、三家村﹞",
+        "LOCATION_SC": "鲤鱼门﹝马环村、三家村﹞",
+        "SHAPE": "Point",
+        "LATITUDE": 22.28787149,
+        "LONGITUDE": 114.2387078,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 14
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 15,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.24155240000005,
+          22.27378599000008
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "15",
+        "LOCATION_EN": "Heng Fa Chuen",
+        "LOCATION_TC": "杏花村",
+        "LOCATION_SC": "杏花村",
+        "SHAPE": "Point",
+        "LATITUDE": 22.27378599,
+        "LONGITUDE": 114.2415524,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 15
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 16,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.25306030000002,
+          22.230109380000044
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "16",
+        "LOCATION_EN": "Shek O Village",
+        "LOCATION_TC": "石澳村",
+        "LOCATION_SC": "石澳村",
+        "SHAPE": "Point",
+        "LATITUDE": 22.23010938,
+        "LONGITUDE": 114.2530603,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 16
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 17,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.21597610000003,
+          22.212747810000053
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "17",
+        "LOCATION_EN": "Pak Kan, Stanley",
+        "LOCATION_TC": "赤柱八間",
+        "LOCATION_SC": "赤柱八间",
+        "SHAPE": "Point",
+        "LATITUDE": 22.21274781,
+        "LONGITUDE": 114.2159761,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 17
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 18,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.15119590000006,
+          22.23628406000006
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "18",
+        "LOCATION_EN": "South Horizons",
+        "LOCATION_TC": "海怡半島",
+        "LOCATION_SC": "海怡半岛",
+        "SHAPE": "Point",
+        "LATITUDE": 22.23628406,
+        "LONGITUDE": 114.1511959,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 18
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 19,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.1112515000001,
+          22.222638860000075
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "19",
+        "LOCATION_EN": "Yung Shue Wan, Lamma Island",
+        "LOCATION_TC": "南丫島榕樹灣",
+        "LOCATION_SC": "南丫岛榕树湾",
+        "SHAPE": "Point",
+        "LATITUDE": 22.22263886,
+        "LONGITUDE": 114.1112515,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 19
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 20,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.02584070000012,
+          22.20500529000003
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "20",
+        "LOCATION_EN": "Cheung Chau West Areas",
+        "LOCATION_TC": "長洲西地區",
+        "LOCATION_SC": "长洲西地区",
+        "SHAPE": "Point",
+        "LATITUDE": 22.20500529,
+        "LONGITUDE": 114.0258407,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 20
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 21,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          113.99429580000003,
+          22.242888050000033
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "21",
+        "LOCATION_EN": "Shap Long and Cheung Sha Lower Village, Lantau Island",
+        "LOCATION_TC": "大嶼山十塱及長沙下村",
+        "LOCATION_SC": "大屿山十塱及长沙下村",
+        "SHAPE": "Point",
+        "LATITUDE": 22.24288805,
+        "LONGITUDE": 113.9942958,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 21
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 22,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          113.99819670000011,
+          22.263196420000043
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "22",
+        "LOCATION_EN": "Ma Po Tsuen and Chung Hau, Mui Wo",
+        "LOCATION_TC": "梅窩麻布村及涌口",
+        "LOCATION_SC": "梅窝麻埔村及涌口",
+        "SHAPE": "Point",
+        "LATITUDE": 22.26319642,
+        "LONGITUDE": 113.9981967,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 22
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 23,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.03862580000009,
+          22.284196460000032
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "23",
+        "LOCATION_EN": "Peng Chau West Area (Nam Wan San Tsuen)",
+        "LOCATION_TC": "坪洲西部地區(南灣新村)",
+        "LOCATION_SC": "坪洲西部地区(南湾新村)",
+        "SHAPE": "Point",
+        "LATITUDE": 22.28419646,
+        "LONGITUDE": 114.0386258,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 23
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 24,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.12452670000005,
+          22.284246860000053
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "24",
+        "LOCATION_EN": "Kennedy Town, Sai Ying Pun and Sheung Wan",
+        "LOCATION_TC": "堅尼地城、西營盤及上環",
+        "LOCATION_SC": "坚尼地城、西营盘及上环",
+        "SHAPE": "Point",
+        "LATITUDE": 22.28424686,
+        "LONGITUDE": 114.1245267,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 24
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 25,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          113.93363640000007,
+          22.284073130000024
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "25",
+        "LOCATION_EN": "Tung Chung Bay (Ma Wan Chung Village, Sha Tsui Taum Sha Lo Wan)",
+        "LOCATION_TC": "東涌灣﹝馬灣涌村、沙咀頭、沙螺灣﹞",
+        "LOCATION_SC": "东涌湾﹝马湾涌村、沙咀头、沙螺湾﹞",
+        "SHAPE": "Point",
+        "LATITUDE": 22.28407313,
+        "LONGITUDE": 113.9336364,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 25
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 26,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          113.86249140000007,
+          22.251432100000045
+        ]
+      },
+      "properties": {
+        "RECORD_ID": "26",
+        "LOCATION_EN": "Tai O",
+        "LOCATION_TC": "大澳",
+        "LOCATION_SC": "大澳",
+        "SHAPE": "Point",
+        "LATITUDE": 22.2514321,
+        "LONGITUDE": 113.8624914,
+        "IMPROVEMENT_MEASURES_EN": "The improvement works comprise various protective and adaptive options, which may include constructing or raising wave walls along the coastline, installing flood barriers at suitable places behind the coastline to cut off water pathways towards inland areas, and/or installing demountable flood barriers at building frontages.  Management measures involve the formulation of action plans on early alert systems and emergency preparedness. ",
+        "IMPROVEMENT_MEASURES_TC": "改善工程由不同防禦及應對方案組成，包括可在沿岸位置加建或提高擋浪牆、在海岸位置後面的合適地點加設擋水設施以阻截海水湧入內陸，及/或在建築物前加設可拆卸式擋水板。管理措施則包括制訂預警系統及緊急應變安排等行動計劃。",
+        "IMPROVEMENT_MEASURES_SC": "改善工程由不同防御及应对方案组成，包括可在沿岸位置加建或提高挡浪墙、在海岸位置后面的合适地点加设挡水设施以阻截海水涌入内陆，及/或在建筑物前加设可拆卸式挡水板。管理措施则包括制订预警系统及紧急应变安排等行动计划。",
+        "REMARK_EN": "The coordinates are indicative and for reference only",
+        "REMARK_TC": "座標僅供參考",
+        "REMARK_SC": "座标仅供参考",
+        "OBJECTID": 26
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "_readme": "Set enabled=false to hide the tip button. Fill in fps_id, qr (e.g. ./data/donate_qr.png), or any link url below to display live payment methods.",
+  "enabled": true,
+  "fps_id": "",
+  "fps_label_tc": "轉數快 FPS ID",
+  "fps_label_en": "FPS ID",
+  "qr": "",
+  "qr_caption_tc": "掃描 QR 碼打賞（PayMe / 轉數快 FPS 等）",
+  "qr_caption_en": "Scan QR to tip (PayMe / FPS etc.)",
+  "links": [
+    { "label_tc": "PayMe 打賞連結", "label_en": "PayMe Tip Link", "url": "https://payme.hsbc/hinchiu318" },
+    { "label_tc": "Buy Me a Coffee", "label_en": "Buy Me a Coffee", "url": "" }
+  ]
+}

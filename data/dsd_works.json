@@ -1,0 +1,169 @@
+{
+  "source_en": "https://www.dsd.gov.hk/EN/Flood_Prevention/Our_Flooding_Situation/Flood_Prone_Areas/Locations_With_Drainage_Improvement_Works_In_Progress/index.html",
+  "source_tc": "https://www.dsd.gov.hk/TC/Flood_Prevention/Our_Flooding_Situation/Flood_Prone_Areas/Locations_With_Drainage_Improvement_Works_In_Progress/index.html",
+  "pdf_en": "",
+  "pdf_tc": "",
+  "count": 16,
+  "locations": [
+    {
+      "id": "works-01",
+      "record_id": "01",
+      "name_en": "Drainage Improvement Works at North District - Phase 1",
+      "name_tc": "北區雨水排放系統改善工程－第1期",
+      "lat": 22.545937822,
+      "lng": 114.220874017,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4196CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4196CD.html"
+    },
+    {
+      "id": "works-02",
+      "record_id": "02",
+      "name_en": "Shek Wu Wai, San Tin",
+      "name_tc": "新田石湖圍",
+      "lat": 22.495027781,
+      "lng": 114.073222224,
+      "url_en": "https://www.dsd.gov.hk/EN/Flood_Prevention/Our_Flooding_Situation/Flood_Prone_Areas/Shek_Wu_Wai_San_Tin/index.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Flood_Prevention/Our_Flooding_Situation/Flood_Prone_Areas/Shek_Wu_Wai_San_Tin/index.html"
+    },
+    {
+      "id": "works-03",
+      "record_id": "03",
+      "name_en": "Yuen Long Barrage Scheme",
+      "name_tc": "元朗防洪壩計劃",
+      "lat": 22.456017942,
+      "lng": 114.031247397,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4178CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4178CD.html"
+    },
+    {
+      "id": "works-04",
+      "record_id": "04",
+      "name_en": "Drainage Improvement Works in Tai Po - Phase 1",
+      "name_tc": "大埔雨水排放系統改善工程－第1期",
+      "lat": 22.451742033,
+      "lng": 114.166226589,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4201CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4201CD.html"
+    },
+    {
+      "id": "works-05",
+      "record_id": "05",
+      "name_en": "Lam Tsuen Valley Basin",
+      "name_tc": "林村谷盆地",
+      "lat": 22.446361113,
+      "lng": 114.131194447,
+      "url_en": "https://www.dsd.gov.hk/EN/Flood_Prevention/Our_Flooding_Situation/Flood_Prone_Areas/Lam_Tsuen_Valley_Basin/index.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Flood_Prevention/Our_Flooding_Situation/Flood_Prone_Areas/Lam_Tsuen_Valley_Basin/index.html"
+    },
+    {
+      "id": "works-06",
+      "record_id": "06",
+      "name_en": "Improvement of Yuen Long Town Nullah (Town Centre Section)",
+      "name_tc": "元朗市明渠改善工程(市區中心段)",
+      "lat": 22.443761347,
+      "lng": 114.02571108,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4161CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4161CD.html"
+    },
+    {
+      "id": "works-07",
+      "record_id": "07",
+      "name_en": "Drainage Improvement Works at Yuen Long - Stage 2",
+      "name_tc": "元朗區雨水排放系統改善工程－第2階段",
+      "lat": 22.426916669,
+      "lng": 114.084777785,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4191CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4191CD.html"
+    },
+    {
+      "id": "works-08",
+      "record_id": "08",
+      "name_en": "Drainage Improvement Works in Sha Tin and Sai Kung - Phase 1",
+      "name_tc": "沙田及西貢雨水排放系統改善工程－第1期",
+      "lat": 22.379001356,
+      "lng": 114.188856638,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4200CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4200CD.html"
+    },
+    {
+      "id": "works-09",
+      "record_id": "09",
+      "name_en": "Drainage Improvement Works in Wong Tai Sin",
+      "name_tc": "黃大仙雨水排放系統改善工程",
+      "lat": 22.337801421,
+      "lng": 114.190731891,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4176CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4176CD.html"
+    },
+    {
+      "id": "works-10",
+      "record_id": "10",
+      "name_en": "Drainage Improvement Works in Mong Kok - Phase 1",
+      "name_tc": "旺角雨水排放系統改善工程－第1期",
+      "lat": 22.338915077,
+      "lng": 114.170826707,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4197CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4197CD.html"
+    },
+    {
+      "id": "works-11",
+      "record_id": "11",
+      "name_en": "Drainage Improvement Works in Kwun Tong - Phase 1",
+      "name_tc": "觀塘雨水排放系統改善工程－第1期",
+      "lat": 22.320865055,
+      "lng": 114.227319904,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4192CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4192CD.html"
+    },
+    {
+      "id": "works-12",
+      "record_id": "12",
+      "name_en": "Drainage Improvement Works in Kowloon City",
+      "name_tc": "九龍城雨水排放系統改善工程",
+      "lat": 22.326271914,
+      "lng": 114.189075363,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4179CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4179CD.html"
+    },
+    {
+      "id": "works-13",
+      "record_id": "13",
+      "name_en": "Drainage Improvement Works in Kwun Tong - Phase 2",
+      "name_tc": "觀塘雨水排放系統改善工程－第2期",
+      "lat": 22.314491746,
+      "lng": 114.216026867,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4198CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4198CD.html"
+    },
+    {
+      "id": "works-14",
+      "record_id": "14",
+      "name_en": "Drainage Improvement Works in Tsim Sha Tsui",
+      "name_tc": "尖沙咀雨水排放系統改善工程",
+      "lat": 22.299663022,
+      "lng": 114.176305111,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4175CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4175CD.html"
+    },
+    {
+      "id": "works-15",
+      "record_id": "15",
+      "name_en": "Drainage Improvement Works in Eastern District - Phase 1",
+      "name_tc": "港島東區雨水排放系統改善工程－第1期",
+      "lat": 22.278220334,
+      "lng": 114.231425309,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4199CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4199CD.html"
+    },
+    {
+      "id": "works-16",
+      "record_id": "16",
+      "name_en": "Drainage Improvement Works in Eastern District – remaining works",
+      "name_tc": "港島東區雨水排放系統改善工程 － 餘下工程",
+      "lat": 22.272693622,
+      "lng": 114.231306731,
+      "url_en": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4181CD.html",
+      "url_tc": "https://www.dsd.gov.hk/TC/Our_Projects/All_Projects/4181CD.html"
+    }
+  ]
+}

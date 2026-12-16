@@ -1,0 +1,302 @@
+{
+  "source": "Hong Kong Climate Change Sea Level & Extreme Storm Surge Projections (IPCC AR6 SSP2-4.5 / SSP5-8.5, CE77/2021 (DS) Study)",
+  "vertical_datum": "Hong Kong Principal Datum (mPD)",
+  "gauges": {
+    "npqb": {
+      "code": "NP/QB",
+      "name_en": "North Point / Quarry Bay",
+      "name_tc": "北角／鰂魚涌",
+      "regions_en": "Victoria Harbour, HK Island, Kowloon, Tsuen Wan, TKO, South Lantau, Cheung Chau, Lamma",
+      "regions_tc": "維港、港島、九龍、荃灣葵青、將軍澳、大嶼山南、長洲、南丫島"
+    },
+    "tpk": {
+      "code": "TPK",
+      "name_en": "Tai Po Kau",
+      "name_tc": "大埔滘",
+      "regions_en": "Tolo Harbour, Sha Tin (Shing Mun), Tai Po, Sai Kung, Sha Tau Kok",
+      "regions_tc": "吐露港、沙田城門河、大埔、西貢、沙頭角"
+    },
+    "tbt": {
+      "code": "TBT",
+      "name_en": "Tsim Bei Tsui",
+      "name_tc": "尖鼻咀",
+      "regions_en": "Deep Bay, Yuen Long, Tin Shui Wai, Kam Tin, North District",
+      "regions_tc": "后海灣、元朗、天水圍、錦田、北區（上水／粉嶺）"
+    },
+    "taio": {
+      "code": "TAI O",
+      "name_en": "Tai O",
+      "name_tc": "大澳",
+      "regions_en": "Tai O, North Lantau (Tung Chung / Airport), Tuen Mun",
+      "regions_tc": "大澳、大嶼山北（東涌／機場）、屯門"
+    }
+  },
+  "years": ["present", "2030", "2050", "2070", "2100"],
+  "returnPeriods": ["highTide", "2", "5", "10", "20", "50", "100", "200"],
+  "base_rain_mm_hr": {
+    "highTide": 0,
+    "2": 72.5,
+    "5": 93.5,
+    "10": 107.0,
+    "20": 119.0,
+    "50": 134.0,
+    "100": 145.0,
+    "200": 155.0
+  },
+  "present": {
+    "slr_m": 0.0,
+    "rainfall_inc_pct": 0.0,
+    "levels": {
+      "highTide": { "npqb": 2.88, "tpk": 3.10, "tbt": 3.31, "taio": 2.80 },
+      "2":        { "npqb": 2.82, "tpk": 2.97, "tbt": 3.07, "taio": 2.87 },
+      "5":        { "npqb": 3.03, "tpk": 3.27, "tbt": 3.31, "taio": 3.16 },
+      "10":       { "npqb": 3.20, "tpk": 3.54, "tbt": 3.52, "taio": 3.36 },
+      "20":       { "npqb": 3.38, "tpk": 3.86, "tbt": 3.74, "taio": 3.57 },
+      "50":       { "npqb": 3.66, "tpk": 4.41, "tbt": 4.09, "taio": 3.84 },
+      "100":      { "npqb": 3.91, "tpk": 4.93, "tbt": 4.41, "taio": 4.06 },
+      "200":      { "npqb": 4.19, "tpk": 5.59, "tbt": 4.78, "taio": 4.28 }
+    }
+  },
+  "projections": {
+    "2030": {
+      "SSP2-4.5": {
+        "rainfall_inc_pct": 7.8,
+        "median": {
+          "slr_m": 0.09,
+          "levels": {
+            "highTide": { "npqb": 2.97, "tpk": 3.19, "tbt": 3.40, "taio": 2.89 },
+            "2":        { "npqb": 2.93, "tpk": 3.09, "tbt": 3.19, "taio": 2.98 },
+            "5":        { "npqb": 3.15, "tpk": 3.40, "tbt": 3.43, "taio": 3.28 },
+            "10":       { "npqb": 3.32, "tpk": 3.68, "tbt": 3.66, "taio": 3.48 },
+            "20":       { "npqb": 3.51, "tpk": 4.01, "tbt": 3.88, "taio": 3.69 },
+            "50":       { "npqb": 3.80, "tpk": 4.57, "tbt": 4.24, "taio": 3.98 },
+            "100":      { "npqb": 4.05, "tpk": 5.10, "tbt": 4.57, "taio": 4.20 },
+            "200":      { "npqb": 4.34, "tpk": 5.78, "tbt": 4.94, "taio": 4.43 }
+          }
+        },
+        "upper": {
+          "slr_m": 0.13,
+          "levels": {
+            "highTide": { "npqb": 3.01, "tpk": 3.23, "tbt": 3.44, "taio": 2.93 },
+            "2":        { "npqb": 2.97, "tpk": 3.13, "tbt": 3.23, "taio": 3.02 },
+            "5":        { "npqb": 3.19, "tpk": 3.44, "tbt": 3.47, "taio": 3.32 },
+            "10":       { "npqb": 3.36, "tpk": 3.72, "tbt": 3.70, "taio": 3.52 },
+            "20":       { "npqb": 3.55, "tpk": 4.05, "tbt": 3.92, "taio": 3.73 },
+            "50":       { "npqb": 3.84, "tpk": 4.61, "tbt": 4.28, "taio": 4.02 },
+            "100":      { "npqb": 4.09, "tpk": 5.14, "tbt": 4.61, "taio": 4.24 },
+            "200":      { "npqb": 4.38, "tpk": 5.82, "tbt": 4.98, "taio": 4.47 }
+          }
+        }
+      },
+      "SSP5-8.5": {
+        "rainfall_inc_pct": 5.8,
+        "median": {
+          "slr_m": 0.09,
+          "levels": {
+            "highTide": { "npqb": 2.97, "tpk": 3.19, "tbt": 3.40, "taio": 2.89 },
+            "2":        { "npqb": 2.93, "tpk": 3.10, "tbt": 3.19, "taio": 2.98 },
+            "5":        { "npqb": 3.15, "tpk": 3.42, "tbt": 3.45, "taio": 3.28 },
+            "10":       { "npqb": 3.33, "tpk": 3.70, "tbt": 3.67, "taio": 3.49 },
+            "20":       { "npqb": 3.52, "tpk": 4.03, "tbt": 3.90, "taio": 3.71 },
+            "50":       { "npqb": 3.81, "tpk": 4.60, "tbt": 4.26, "taio": 3.99 },
+            "100":      { "npqb": 4.06, "tpk": 5.14, "tbt": 4.59, "taio": 4.21 },
+            "200":      { "npqb": 4.35, "tpk": 5.82, "tbt": 4.97, "taio": 4.44 }
+          }
+        },
+        "upper": {
+          "slr_m": 0.14,
+          "levels": {
+            "highTide": { "npqb": 3.02, "tpk": 3.24, "tbt": 3.45, "taio": 2.94 },
+            "2":        { "npqb": 2.98, "tpk": 3.15, "tbt": 3.24, "taio": 3.03 },
+            "5":        { "npqb": 3.20, "tpk": 3.47, "tbt": 3.50, "taio": 3.33 },
+            "10":       { "npqb": 3.38, "tpk": 3.75, "tbt": 3.72, "taio": 3.54 },
+            "20":       { "npqb": 3.57, "tpk": 4.08, "tbt": 3.95, "taio": 3.76 },
+            "50":       { "npqb": 3.86, "tpk": 4.65, "tbt": 4.31, "taio": 4.04 },
+            "100":      { "npqb": 4.11, "tpk": 5.19, "tbt": 4.64, "taio": 4.26 },
+            "200":      { "npqb": 4.40, "tpk": 5.87, "tbt": 5.02, "taio": 4.49 }
+          }
+        }
+      }
+    },
+    "2050": {
+      "SSP2-4.5": {
+        "rainfall_inc_pct": 11.1,
+        "median": {
+          "slr_m": 0.20,
+          "levels": {
+            "highTide": { "npqb": 3.08, "tpk": 3.30, "tbt": 3.51, "taio": 3.00 },
+            "2":        { "npqb": 3.06, "tpk": 3.22, "tbt": 3.32, "taio": 3.10 },
+            "5":        { "npqb": 3.28, "tpk": 3.54, "tbt": 3.57, "taio": 3.41 },
+            "10":       { "npqb": 3.46, "tpk": 3.82, "tbt": 3.80, "taio": 3.61 },
+            "20":       { "npqb": 3.65, "tpk": 4.16, "tbt": 4.03, "taio": 3.83 },
+            "50":       { "npqb": 3.94, "tpk": 4.74, "tbt": 4.40, "taio": 4.12 },
+            "100":      { "npqb": 4.20, "tpk": 5.28, "tbt": 4.73, "taio": 4.35 },
+            "200":      { "npqb": 4.49, "tpk": 5.96, "tbt": 5.11, "taio": 4.58 }
+          }
+        },
+        "upper": {
+          "slr_m": 0.28,
+          "levels": {
+            "highTide": { "npqb": 3.16, "tpk": 3.38, "tbt": 3.59, "taio": 3.08 },
+            "2":        { "npqb": 3.14, "tpk": 3.30, "tbt": 3.40, "taio": 3.18 },
+            "5":        { "npqb": 3.36, "tpk": 3.62, "tbt": 3.65, "taio": 3.49 },
+            "10":       { "npqb": 3.54, "tpk": 3.90, "tbt": 3.88, "taio": 3.69 },
+            "20":       { "npqb": 3.73, "tpk": 4.24, "tbt": 4.11, "taio": 3.91 },
+            "50":       { "npqb": 4.02, "tpk": 4.82, "tbt": 4.48, "taio": 4.20 },
+            "100":      { "npqb": 4.28, "tpk": 5.36, "tbt": 4.81, "taio": 4.43 },
+            "200":      { "npqb": 4.57, "tpk": 6.04, "tbt": 5.19, "taio": 4.66 }
+          }
+        }
+      },
+      "SSP5-8.5": {
+        "rainfall_inc_pct": 10.6,
+        "median": {
+          "slr_m": 0.23,
+          "levels": {
+            "highTide": { "npqb": 3.11, "tpk": 3.33, "tbt": 3.54, "taio": 3.03 },
+            "2":        { "npqb": 3.09, "tpk": 3.27, "tbt": 3.36, "taio": 3.14 },
+            "5":        { "npqb": 3.32, "tpk": 3.60, "tbt": 3.62, "taio": 3.45 },
+            "10":       { "npqb": 3.50, "tpk": 3.89, "tbt": 3.85, "taio": 3.66 },
+            "20":       { "npqb": 3.69, "tpk": 4.23, "tbt": 4.09, "taio": 3.88 },
+            "50":       { "npqb": 3.99, "tpk": 4.82, "tbt": 4.46, "taio": 4.17 },
+            "100":      { "npqb": 4.25, "tpk": 5.37, "tbt": 4.80, "taio": 4.40 },
+            "200":      { "npqb": 4.54, "tpk": 6.06, "tbt": 5.19, "taio": 4.64 }
+          }
+        },
+        "upper": {
+          "slr_m": 0.32,
+          "levels": {
+            "highTide": { "npqb": 3.20, "tpk": 3.42, "tbt": 3.63, "taio": 3.12 },
+            "2":        { "npqb": 3.18, "tpk": 3.36, "tbt": 3.45, "taio": 3.23 },
+            "5":        { "npqb": 3.41, "tpk": 3.69, "tbt": 3.71, "taio": 3.54 },
+            "10":       { "npqb": 3.59, "tpk": 3.98, "tbt": 3.94, "taio": 3.75 },
+            "20":       { "npqb": 3.78, "tpk": 4.32, "tbt": 4.18, "taio": 3.97 },
+            "50":       { "npqb": 4.08, "tpk": 4.91, "tbt": 4.55, "taio": 4.26 },
+            "100":      { "npqb": 4.34, "tpk": 5.46, "tbt": 4.89, "taio": 4.49 },
+            "200":      { "npqb": 4.63, "tpk": 6.15, "tbt": 5.28, "taio": 4.73 }
+          }
+        }
+      }
+    },
+    "2070": {
+      "SSP2-4.5": {
+        "rainfall_inc_pct": 11.2,
+        "median": {
+          "slr_m": 0.32,
+          "levels": {
+            "highTide": { "npqb": 3.20, "tpk": 3.42, "tbt": 3.63, "taio": 3.12 },
+            "2":        { "npqb": 3.19, "tpk": 3.36, "tbt": 3.46, "taio": 3.24 },
+            "5":        { "npqb": 3.42, "tpk": 3.70, "tbt": 3.72, "taio": 3.55 },
+            "10":       { "npqb": 3.60, "tpk": 3.99, "tbt": 3.96, "taio": 3.76 },
+            "20":       { "npqb": 3.80, "tpk": 4.33, "tbt": 4.19, "taio": 3.98 },
+            "50":       { "npqb": 4.09, "tpk": 4.92, "tbt": 4.57, "taio": 4.27 },
+            "100":      { "npqb": 4.36, "tpk": 5.47, "tbt": 4.91, "taio": 4.51 },
+            "200":      { "npqb": 4.65, "tpk": 6.17, "tbt": 5.30, "taio": 4.74 }
+          }
+        },
+        "upper": {
+          "slr_m": 0.47,
+          "levels": {
+            "highTide": { "npqb": 3.35, "tpk": 3.57, "tbt": 3.78, "taio": 3.27 },
+            "2":        { "npqb": 3.34, "tpk": 3.51, "tbt": 3.61, "taio": 3.39 },
+            "5":        { "npqb": 3.57, "tpk": 3.85, "tbt": 3.87, "taio": 3.70 },
+            "10":       { "npqb": 3.75, "tpk": 4.14, "tbt": 4.11, "taio": 3.91 },
+            "20":       { "npqb": 3.95, "tpk": 4.48, "tbt": 4.34, "taio": 4.13 },
+            "50":       { "npqb": 4.24, "tpk": 5.07, "tbt": 4.72, "taio": 4.42 },
+            "100":      { "npqb": 4.51, "tpk": 5.62, "tbt": 5.06, "taio": 4.66 },
+            "200":      { "npqb": 4.80, "tpk": 6.32, "tbt": 5.45, "taio": 4.89 }
+          }
+        }
+      },
+      "SSP5-8.5": {
+        "rainfall_inc_pct": 16.2,
+        "median": {
+          "slr_m": 0.40,
+          "levels": {
+            "highTide": { "npqb": 3.28, "tpk": 3.50, "tbt": 3.71, "taio": 3.20 },
+            "2":        { "npqb": 3.29, "tpk": 3.47, "tbt": 3.56, "taio": 3.33 },
+            "5":        { "npqb": 3.52, "tpk": 3.82, "tbt": 3.84, "taio": 3.65 },
+            "10":       { "npqb": 3.71, "tpk": 4.13, "tbt": 4.07, "taio": 3.87 },
+            "20":       { "npqb": 3.91, "tpk": 4.48, "tbt": 4.32, "taio": 4.09 },
+            "50":       { "npqb": 4.21, "tpk": 5.09, "tbt": 4.70, "taio": 4.39 },
+            "100":      { "npqb": 4.48, "tpk": 5.65, "tbt": 5.05, "taio": 4.63 },
+            "200":      { "npqb": 4.78, "tpk": 6.36, "tbt": 5.45, "taio": 4.87 }
+          }
+        },
+        "upper": {
+          "slr_m": 0.55,
+          "levels": {
+            "highTide": { "npqb": 3.43, "tpk": 3.65, "tbt": 3.86, "taio": 3.35 },
+            "2":        { "npqb": 3.44, "tpk": 3.62, "tbt": 3.71, "taio": 3.48 },
+            "5":        { "npqb": 3.67, "tpk": 3.97, "tbt": 3.99, "taio": 3.80 },
+            "10":       { "npqb": 3.86, "tpk": 4.28, "tbt": 4.22, "taio": 4.02 },
+            "20":       { "npqb": 4.06, "tpk": 4.63, "tbt": 4.47, "taio": 4.24 },
+            "50":       { "npqb": 4.36, "tpk": 5.24, "tbt": 4.85, "taio": 4.54 },
+            "100":      { "npqb": 4.63, "tpk": 5.80, "tbt": 5.20, "taio": 4.78 },
+            "200":      { "npqb": 4.93, "tpk": 6.51, "tbt": 5.60, "taio": 5.02 }
+          }
+        }
+      }
+    },
+    "2100": {
+      "SSP2-4.5": {
+        "rainfall_inc_pct": 16.6,
+        "median": {
+          "slr_m": 0.56,
+          "levels": {
+            "highTide": { "npqb": 3.44, "tpk": 3.66, "tbt": 3.87, "taio": 3.36 },
+            "2":        { "npqb": 3.45, "tpk": 3.62, "tbt": 3.73, "taio": 3.50 },
+            "5":        { "npqb": 3.69, "tpk": 3.99, "tbt": 4.01, "taio": 3.81 },
+            "10":       { "npqb": 3.87, "tpk": 4.30, "tbt": 4.25, "taio": 4.04 },
+            "20":       { "npqb": 4.07, "tpk": 4.65, "tbt": 4.48, "taio": 4.27 },
+            "50":       { "npqb": 4.38, "tpk": 5.25, "tbt": 4.87, "taio": 4.55 },
+            "100":      { "npqb": 4.65, "tpk": 5.81, "tbt": 5.22, "taio": 4.80 },
+            "200":      { "npqb": 4.95, "tpk": 6.53, "tbt": 5.63, "taio": 5.04 }
+          }
+        },
+        "upper": {
+          "slr_m": 0.82,
+          "levels": {
+            "highTide": { "npqb": 3.70, "tpk": 3.92, "tbt": 4.13, "taio": 3.62 },
+            "2":        { "npqb": 3.71, "tpk": 3.88, "tbt": 3.99, "taio": 3.76 },
+            "5":        { "npqb": 3.95, "tpk": 4.25, "tbt": 4.27, "taio": 4.07 },
+            "10":       { "npqb": 4.13, "tpk": 4.56, "tbt": 4.51, "taio": 4.30 },
+            "20":       { "npqb": 4.33, "tpk": 4.91, "tbt": 4.74, "taio": 4.53 },
+            "50":       { "npqb": 4.64, "tpk": 5.51, "tbt": 5.13, "taio": 4.81 },
+            "100":      { "npqb": 4.91, "tpk": 6.07, "tbt": 5.48, "taio": 5.06 },
+            "200":      { "npqb": 5.21, "tpk": 6.79, "tbt": 5.89, "taio": 5.30 }
+          }
+        }
+      },
+      "SSP5-8.5": {
+        "rainfall_inc_pct": 34.3,
+        "median": {
+          "slr_m": 0.78,
+          "levels": {
+            "highTide": { "npqb": 3.66, "tpk": 3.88, "tbt": 4.09, "taio": 3.58 },
+            "2":        { "npqb": 3.70, "tpk": 3.91, "tbt": 3.99, "taio": 3.75 },
+            "5":        { "npqb": 3.95, "tpk": 4.28, "tbt": 4.28, "taio": 4.07 },
+            "10":       { "npqb": 4.15, "tpk": 4.61, "tbt": 4.53, "taio": 4.30 },
+            "20":       { "npqb": 4.36, "tpk": 4.98, "tbt": 4.78, "taio": 4.53 },
+            "50":       { "npqb": 4.68, "tpk": 5.62, "tbt": 5.19, "taio": 4.84 },
+            "100":      { "npqb": 4.96, "tpk": 6.21, "tbt": 5.55, "taio": 5.09 },
+            "200":      { "npqb": 5.27, "tpk": 6.94, "tbt": 5.96, "taio": 5.34 }
+          }
+        },
+        "upper": {
+          "slr_m": 1.08,
+          "levels": {
+            "highTide": { "npqb": 3.96, "tpk": 4.18, "tbt": 4.39, "taio": 3.88 },
+            "2":        { "npqb": 4.00, "tpk": 4.21, "tbt": 4.29, "taio": 4.05 },
+            "5":        { "npqb": 4.25, "tpk": 4.58, "tbt": 4.58, "taio": 4.37 },
+            "10":       { "npqb": 4.45, "tpk": 4.91, "tbt": 4.83, "taio": 4.60 },
+            "20":       { "npqb": 4.66, "tpk": 5.28, "tbt": 5.08, "taio": 4.83 },
+            "50":       { "npqb": 4.98, "tpk": 5.92, "tbt": 5.49, "taio": 5.14 },
+            "100":      { "npqb": 5.26, "tpk": 6.51, "tbt": 5.85, "taio": 5.39 },
+            "200":      { "npqb": 5.57, "tpk": 7.24, "tbt": 6.26, "taio": 5.64 }
+          }
+        }
+      }
+    }
+  }
+}

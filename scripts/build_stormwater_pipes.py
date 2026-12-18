@@ -73,18 +73,11 @@ def main():
             g = f.get("geometry")
             if not g:
                 continue
-            gtype = g.get("type")
-            if gtype == "LineString":
-                parts = [g["coordinates"]]
-            elif gtype == "MultiLineString":
-                parts = g["coordinates"]
-            else:
-                continue
+            parts = g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]]
             for part in parts:
                 flat = [kind]
                 prev = None
-                for coord in part:
-                    x, y = coord[0], coord[1]
+                for x, y in part:
                     p = (round(x, PREC), round(y, PREC))
                     if p != prev:
                         flat.extend(p)
@@ -97,17 +90,8 @@ def main():
     manholes = []
     for f in mh:
         g = f.get("geometry")
-        if not g:
-            continue
-        gtype = g.get("type")
-        if gtype == "Point":
-            pts = [g["coordinates"]]
-        elif gtype == "MultiPoint":
-            pts = g["coordinates"]
-        else:
-            continue
-        for coord in pts:
-            manholes.extend([round(coord[0], PREC), round(coord[1], PREC)])
+        if g and g["type"] == "Point":
+            manholes.extend([round(g["coordinates"][0], PREC), round(g["coordinates"][1], PREC)])
 
     out = {
         "source": "Drainage Services Department - Drainage Records (CSDI Portal), stormwater layers only",
@@ -120,11 +104,8 @@ def main():
         "lines": lines,
         "manholes": manholes,
     }
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    tmp_out = OUT + ".tmp"
-    with open(tmp_out, "w", encoding="utf-8") as fh:
+    with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(out, fh, separators=(",", ":"))
-    os.replace(tmp_out, OUT)
     print(counts, "line parts:", len(lines), "manholes:", len(manholes) // 2)
     print(OUT, os.path.getsize(OUT), "bytes")
 

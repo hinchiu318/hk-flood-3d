@@ -1,12 +1,7 @@
-import { I18N } from "./i18n.js?v=21";
+import { I18N } from "./i18n.js?v=20";
 import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=20";
 import { HKLidarEngine, TIDE_GAUGE_KEYS } from "./lidar.js?v=20";
 import { searchHKAddress } from "./hk_search.js?v=20";
-import {
-  runMiniIcmSimulation,
-  renderDepthFrameToDataUrl,
-  buildHydrographSvg
-} from "./mini_icm_controller.js?v=21";
 
 const STYLES = {
   dark: "https://tiles.openfreemap.org/styles/dark",
@@ -55,22 +50,6 @@ const state = {
   dsdMeta: {
     blockagePdfEn: "",
     blockagePdfTc: ""
-  },
-  miniIcm: {
-    status: "idle", // "idle" | "running" | "ready" | "error"
-    progress: 0,
-    stage: "",
-    mode: "local", // "local" | "catchment"
-    rainMmHr: null,
-    drainMmHr: 30,
-    pinKey: "",
-    result: null,
-    viewMode: "peak", // "peak" | "frame"
-    frameIdx: 5,
-    playing: false,
-    playTimer: null,
-    errorMsg: "",
-    runToken: 0
   }
 };
 
@@ -927,11 +906,8 @@ async function setup3DScene() {
   }
 
   // 4b. Optional DSD stormwater pipe reference overlay (drawn above the flood rasters,
-  // beneath base map labels, flood-risk beacons, blockage points and 3D columns)
+  // beneath the flood-risk beacons, blockage points and labels added below)
   ensureStormwaterLayers();
-
-  // 4c. Optional MiniICM bounded 2D catchment flood overlay (if a simulation is active)
-  ensureMiniIcmLayers();
 
   // 5. 3D Flood Risk Beacons, Footprints, Live Rainfall Columns & Labels
   const geo = buildFloodGeoJSON();
@@ -1230,25 +1206,20 @@ const STORMWATER_LAYER_IDS = ["stormwater-culverts", "stormwater-pipes", "stormw
 let stormwaterDataPromise = null;
 let stormwaterGeo = null; // { pipes, culverts, manholes }
 let stormwaterStatus = "idle"; // idle | loading | ready | error
+let stormwaterStyleWaitBound = false;
+let stormwaterStyleWaitTimer = null;
 
-function splitStormwaterLinesToGeoJSON(lines) {
-  const pipeFeatures = [];
-  const culvertFeatures = [];
+function linesToGeoJSON(lines, kinds) {
+  const features = [];
   for (const flat of lines) {
-    if (!Array.isArray(flat) || flat.length < 5) continue;
-    const kind = flat[0];
-    if (kind !== 0 && kind !== 1 && kind !== 2) continue;
+    if (!kinds.includes(flat[0])) continue;
     const coords = [];
     for (let i = 1; i + 1 < flat.length; i += 2) coords.push([flat[i], flat[i + 1]]);
-    if (coords.length < 2) continue;
-    const feature = { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } };
-    if (kind === 2) culvertFeatures.push(feature);
-    else pipeFeatures.push(feature);
+    if (coords.length >= 2) {
+      features.push({ type: "Feature", properties: { kind: flat[0] }, geometry: { type: "LineString", coordinates: coords } });
+    }
   }
-  return {
-    pipes: { type: "FeatureCollection", features: pipeFeatures },
-    culverts: { type: "FeatureCollection", features: culvertFeatures }
-  };
+  return { type: "FeatureCollection", features };
 }
 
 function manholesToGeoJSON(flat) {
@@ -1269,57 +1240,82 @@ function loadStormwaterData() {
         return res.json();
       })
       .then((d) => {
-        if (!d || typeof d !== "object" || !Array.isArray(d.lines)) {
-          throw new Error("Invalid stormwater pipe payload");
-        }
-        const { pipes, culverts } = splitStormwaterLinesToGeoJSON(d.lines);
-        stormwaterGeo = {
-          pipes,
-          culverts,
-          manholes: manholesToGeoJSON(Array.isArray(d.manholes) ? d.manholes : [])
-        };
         stormwaterStatus = "ready";
-        ensureStormwaterLayers();
-        updateStormwaterStatus();
-        return stormwaterGeo;
+        return d;
       })
       .catch((err) => {
         console.warn("Stormwater pipe overlay failed to load:", err);
         stormwaterStatus = "error";
-        stormwaterGeo = null;
         stormwaterDataPromise = null; // allow retry when toggled again
         updateStormwaterStatus();
         return null;
+      })
+      .then((d) => {
+        if (!d) return;
+        const lines = Array.isArray(d.lines) ? d.lines : [];
+        stormwaterGeo = {
+          pipes: linesToGeoJSON(lines, [0, 1]),
+          culverts: linesToGeoJSON(lines, [2]),
+          manholes: manholesToGeoJSON(Array.isArray(d.manholes) ? d.manholes : [])
+        };
+        try {
+          ensureStormwaterLayers();
+        } catch (err) {
+          console.warn("Stormwater pipe overlay could not be drawn yet:", err);
+        }
+        updateStormwaterStatus();
+        return stormwaterGeo;
       });
   }
   return stormwaterDataPromise;
 }
 
-// Track basemap style readiness directly via style.load / setStyle (map.isStyleLoaded()
-// can stay false while streaming terrain tiles, and map.getStyle().layers can be stale mid-switch).
+// map.isStyleLoaded() also waits for every source/tile, and can stay false while the
+// LiDAR terrain keeps streaming; the style itself is ready once style.load has fired.
 let stormwaterStyleLoaded = false;
 function isStormwaterStyleReady() {
-  return Boolean(map && stormwaterStyleLoaded);
+  if (!map) return false;
+  if (stormwaterStyleLoaded) return true;
+  try {
+    return Boolean(map.isStyleLoaded() || (map.getStyle() && map.getStyle().layers));
+  } catch (_) {
+    return false;
+  }
 }
 
 function ensureStormwaterLayers() {
   if (!map || !state.layers.stormPipes) return;
+  // Called from the layer toggle too: the basemap style may still be loading
+  if (!isStormwaterStyleReady() && !map.getSource("stormwater-pipes-src")) {
+    if (!stormwaterStyleWaitBound) {
+      stormwaterStyleWaitBound = true;
+      // "idle" may never fire (e.g. terrain tiles still streaming), so also poll
+      const retry = () => {
+        if (!stormwaterStyleWaitBound) return;
+        if (isStormwaterStyleReady() || map.getSource("stormwater-pipes-src")) {
+          stormwaterStyleWaitBound = false;
+          clearInterval(stormwaterStyleWaitTimer);
+          stormwaterStyleWaitTimer = null;
+          ensureStormwaterLayers();
+        }
+      };
+      stormwaterStyleWaitTimer = setInterval(retry, 400);
+      map.once("idle", retry);
+    }
+    if (!stormwaterGeo) loadStormwaterData();
+    return;
+  }
   if (!stormwaterGeo) {
     loadStormwaterData();
     return;
   }
-  // If basemap style is mid-load/mid-switch, setup3DScene() on style.load will call us again.
-  if (!isStormwaterStyleReady()) return;
   if (!map.getSource("stormwater-pipes-src")) {
     map.addSource("stormwater-pipes-src", { type: "geojson", data: stormwaterGeo.pipes });
     map.addSource("stormwater-culverts-src", { type: "geojson", data: stormwaterGeo.culverts });
     map.addSource("stormwater-manholes-src", { type: "geojson", data: stormwaterGeo.manholes });
   }
-  // Insert beneath base map symbol labels (falling back to the first 3D flood overlay)
-  const firstSymbol = findFirstSymbolLayerId();
-  const beforeId =
-    (firstSymbol && firstSymbol !== "blockage-labels" && firstSymbol !== "flood-labels" ? firstSymbol : null) ||
-    ["rainfall-3d-columns", "flood-zones-3d"].find((id) => map.getLayer(id));
+  // Insert beneath the first flood-risk overlay added after the rasters, if present
+  const beforeId = ["rainfall-3d-columns", "flood-zones-3d"].find((id) => map.getLayer(id));
   const dark = state.theme === "dark";
   if (!map.getLayer("stormwater-culverts")) {
     map.addLayer({
@@ -1405,471 +1401,6 @@ function applyBuildingsToggle() {
     "visibility",
     state.layers.buildings ? "visible" : "none"
   );
-}
-
-// --- MiniICM Click-to-Trace Catchment & Bounded 2D Simulation ---
-
-function getMiniIcmImageCoords(bounds) {
-  const [west, south, east, north] = bounds;
-  return [
-    [west, north],
-    [east, north],
-    [east, south],
-    [west, south]
-  ];
-}
-
-function getMiniIcmActiveFrameUrl() {
-  const mi = state.miniIcm;
-  if (!mi.result) return null;
-  const { sim } = mi.result;
-  const frame =
-    mi.viewMode === "frame" && sim.frames[mi.frameIdx]
-      ? sim.frames[mi.frameIdx]
-      : sim.peakFrame;
-  return renderDepthFrameToDataUrl(frame, sim.nx, sim.ny);
-}
-
-function ensureMiniIcmLayers() {
-  const mi = state.miniIcm;
-  if (!map || !isStormwaterStyleReady() || !mi.result) return;
-
-  const { traced, sim } = mi.result;
-  const url = getMiniIcmActiveFrameUrl();
-  const coords = getMiniIcmImageCoords(sim.bounds);
-  if (!url) return;
-
-  const firstSymbol = findFirstSymbolLayerId();
-  const beforeId =
-    (firstSymbol && firstSymbol !== "blockage-labels" && firstSymbol !== "flood-labels" ? firstSymbol : null) ||
-    ["stormwater-culverts", "rainfall-3d-columns", "flood-zones-3d"].find((id) => map.getLayer(id));
-
-  const depthSrc = map.getSource("mini-icm-depth-src");
-  if (!depthSrc) {
-    map.addSource("mini-icm-depth-src", {
-      type: "image",
-      url,
-      coordinates: coords
-    });
-  } else if (typeof depthSrc.updateImage === "function") {
-    depthSrc.updateImage({ url, coordinates: coords });
-  }
-
-  if (!map.getLayer("mini-icm-depth-layer")) {
-    map.addLayer(
-      {
-        id: "mini-icm-depth-layer",
-        type: "raster",
-        source: "mini-icm-depth-src",
-        paint: {
-          "raster-opacity": 0.88,
-          "raster-fade-duration": 0,
-          "raster-resampling": "linear"
-        }
-      },
-      beforeId
-    );
-  }
-
-  const catchSrc = map.getSource("mini-icm-catchment-src");
-  if (!catchSrc) {
-    map.addSource("mini-icm-catchment-src", { type: "geojson", data: traced.catchmentGeoJSON });
-  } else {
-    catchSrc.setData(traced.catchmentGeoJSON);
-  }
-
-  if (!map.getLayer("mini-icm-catchment-fill")) {
-    map.addLayer(
-      {
-        id: "mini-icm-catchment-fill",
-        type: "fill",
-        source: "mini-icm-catchment-src",
-        paint: {
-          "fill-color": "#38bdf8",
-          "fill-opacity": 0.08
-        }
-      },
-      beforeId
-    );
-  }
-  if (!map.getLayer("mini-icm-catchment-line")) {
-    map.addLayer(
-      {
-        id: "mini-icm-catchment-line",
-        type: "line",
-        source: "mini-icm-catchment-src",
-        paint: {
-          "line-color": state.theme === "dark" ? "#38bdf8" : "#0284c7",
-          "line-width": 2.0,
-          "line-dasharray": [3, 2],
-          "line-opacity": 0.9
-        }
-      },
-      beforeId
-    );
-  }
-
-  const flowSrc = map.getSource("mini-icm-flowpath-src");
-  const outfallGeo = {
-    type: "FeatureCollection",
-    features: traced.outfall
-      ? [
-          {
-            type: "Feature",
-            properties: { isOcean: traced.outfall.isOcean ? 1 : 0 },
-            geometry: { type: "Point", coordinates: [traced.outfall.lng, traced.outfall.lat] }
-          }
-        ]
-      : []
-  };
-  if (!flowSrc) {
-    map.addSource("mini-icm-flowpath-src", { type: "geojson", data: traced.flowPathGeoJSON });
-  } else {
-    flowSrc.setData(traced.flowPathGeoJSON);
-  }
-  const outSrc = map.getSource("mini-icm-outfall-src");
-  if (!outSrc) {
-    map.addSource("mini-icm-outfall-src", { type: "geojson", data: outfallGeo });
-  } else {
-    outSrc.setData(outfallGeo);
-  }
-
-  if (!map.getLayer("mini-icm-flowpath-line")) {
-    map.addLayer(
-      {
-        id: "mini-icm-flowpath-line",
-        type: "line",
-        source: "mini-icm-flowpath-src",
-        paint: {
-          "line-color": state.theme === "dark" ? "#2dd4bf" : "#0f766e",
-          "line-width": 2.6,
-          "line-dasharray": [2, 1.5],
-          "line-opacity": 0.95
-        }
-      },
-      beforeId
-    );
-  }
-  if (!map.getLayer("mini-icm-outfall-pt")) {
-    map.addLayer(
-      {
-        id: "mini-icm-outfall-pt",
-        type: "circle",
-        source: "mini-icm-outfall-src",
-        paint: {
-          "circle-radius": 6,
-          "circle-color": "#14b8a6",
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": 2
-        }
-      },
-      beforeId
-    );
-  }
-}
-
-function stopMiniIcmPlayback() {
-  if (state.miniIcm.playTimer) {
-    clearInterval(state.miniIcm.playTimer);
-    state.miniIcm.playTimer = null;
-  }
-  state.miniIcm.playing = false;
-}
-
-function clearMiniIcmOverlay() {
-  stopMiniIcmPlayback();
-  state.miniIcm.runToken++;
-  state.miniIcm.result = null;
-  state.miniIcm.status = "idle";
-  state.miniIcm.progress = 0;
-  state.miniIcm.errorMsg = "";
-  if (map) {
-    const layers = [
-      "mini-icm-outfall-pt",
-      "mini-icm-flowpath-line",
-      "mini-icm-catchment-line",
-      "mini-icm-catchment-fill",
-      "mini-icm-depth-layer"
-    ];
-    for (const id of layers) {
-      if (map.getLayer(id)) map.removeLayer(id);
-    }
-    const sources = [
-      "mini-icm-outfall-src",
-      "mini-icm-flowpath-src",
-      "mini-icm-catchment-src",
-      "mini-icm-depth-src"
-    ];
-    for (const id of sources) {
-      if (map.getSource(id)) map.removeSource(id);
-    }
-  }
-  refreshActiveInspector();
-}
-
-function getDefaultMiniIcmRain() {
-  if (state.miniIcm.rainMmHr !== null) return state.miniIcm.rainMmHr;
-  const activeRain = getActiveRainMmHr();
-  return Math.round(Math.max(80, Math.min(260, activeRain >= 50 ? activeRain : 134)));
-}
-
-function buildMiniIcmCardHtml(lat, lng, isOcean) {
-  const t = I18N[state.lang];
-  const mi = state.miniIcm;
-  const pinKey = `${lat.toFixed(5)},${lng.toFixed(5)}`;
-  const rainVal = getDefaultMiniIcmRain();
-  const drainVal = mi.drainMmHr;
-  const isRunning = mi.status === "running";
-  const hasMatchResult = mi.result && mi.pinKey === pinKey;
-
-  if (isOcean) {
-    return `
-      <div class="info-card mini-icm-card">
-        <div class="mini-icm-header">
-          <span class="info-label" style="margin-bottom:0;">${escapeHtml(t.miniIcmTitle)}</span>
-          <span class="mini-icm-badge">${escapeHtml(t.miniIcmBadge)}</span>
-        </div>
-        <div style="font-size:11.5px;color:var(--text-secondary);margin-top:6px;line-height:1.45;">
-          ${escapeHtml(t.miniIcmOceanHint)}
-        </div>
-      </div>`;
-  }
-
-  let bodyHtml = `
-    <div class="mini-icm-desc">${escapeHtml(t.miniIcmDesc)}</div>
-    <div class="mini-icm-mode-row" role="group" aria-label="Simulation Mode">
-      <button type="button" class="clim-chip ${mi.mode === "local" ? "active" : ""}" data-icm-mode="local" ${isRunning ? "disabled" : ""}>${escapeHtml(t.miniIcmModeLocal)}</button>
-      <button type="button" class="clim-chip ${mi.mode === "catchment" ? "active" : ""}" data-icm-mode="catchment" ${isRunning ? "disabled" : ""}>${escapeHtml(t.miniIcmModeCatchment)}</button>
-    </div>
-    <div class="mini-icm-sliders">
-      <label class="mini-icm-slider-row">
-        <span>${escapeHtml(t.miniIcmRainLabel)}: <strong id="icmRainVal">${rainVal}</strong> mm/h</span>
-        <input id="icmRainSlider" type="range" min="40" max="260" step="5" value="${rainVal}" ${isRunning ? "disabled" : ""} />
-      </label>
-      <label class="mini-icm-slider-row">
-        <span>${escapeHtml(t.miniIcmDrainLabel)}: <strong id="icmDrainVal">${drainVal}</strong> mm/h</span>
-        <input id="icmDrainSlider" type="range" min="0" max="80" step="5" value="${drainVal}" ${isRunning ? "disabled" : ""} />
-      </label>
-    </div>
-    <div class="mini-icm-actions">
-      <button id="icmRunBtn" type="button" class="btn btn-primary mini-icm-run-btn" ${isRunning ? "disabled" : ""}>
-        ${escapeHtml(isRunning ? `${t.miniIcmRunningBtn} ${mi.progress}%` : t.miniIcmRunBtn)}
-      </button>
-      ${
-        mi.result
-          ? `<button id="icmClearBtn" type="button" class="btn mini-icm-clear-btn">${escapeHtml(t.miniIcmClearBtn)}</button>`
-          : ""
-      }
-    </div>`;
-
-  if (isRunning) {
-    const stageText =
-      mi.stage === "trace"
-        ? t.miniIcmStageTrace
-        : mi.stage === "dem"
-        ? t.miniIcmStageDem
-        : t.miniIcmStageSolve;
-    bodyHtml += `
-      <div class="mini-icm-progress-wrap">
-        <div class="mini-icm-progress-bar"><div class="mini-icm-progress-fill" style="width:${mi.progress}%"></div></div>
-        <div class="mini-icm-progress-txt">${escapeHtml(stageText)} (${mi.progress}%)</div>
-      </div>`;
-  } else if (mi.status === "error" && mi.errorMsg) {
-    bodyHtml += `<div class="mini-icm-error">${escapeHtml(mi.errorMsg)}</div>`;
-  }
-
-  if (hasMatchResult) {
-    const { traced, sim, demSource } = mi.result;
-    const isFrame = mi.viewMode === "frame";
-    const curMin = isFrame && sim.timesMin[mi.frameIdx] ? sim.timesMin[mi.frameIdx] : 90;
-    const svg = buildHydrographSvg(mi.result, isFrame ? mi.frameIdx : -1, state.lang);
-
-    bodyHtml += `
-      <div class="mini-icm-kpis">
-        <div class="mini-icm-kpi">
-          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiArea)}</div>
-          <div class="mini-icm-kpi-val">${traced.upstreamAreaKm2.toFixed(2)} km²</div>
-        </div>
-        <div class="mini-icm-kpi">
-          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiGrid)}</div>
-          <div class="mini-icm-kpi-val">${sim.nx}×${sim.ny} · ${(sim.runtimeMs / 1000).toFixed(1)}s</div>
-        </div>
-        <div class="mini-icm-kpi">
-          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiPtDepth)}</div>
-          <div class="mini-icm-kpi-val is-hi">${sim.peakPointDepthM.toFixed(2)} m</div>
-        </div>
-        <div class="mini-icm-kpi">
-          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiMaxDepth)}</div>
-          <div class="mini-icm-kpi-val is-warn">${sim.peakDomainDepthM.toFixed(2)} m</div>
-        </div>
-        <div class="mini-icm-kpi">
-          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiSpeed)}</div>
-          <div class="mini-icm-kpi-val">${sim.peakDomainSpeedMs.toFixed(2)} m/s</div>
-        </div>
-        <div class="mini-icm-kpi">
-          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiMass)}</div>
-          <div class="mini-icm-kpi-val">${sim.massBalance.errorPct.toFixed(2)}%</div>
-        </div>
-      </div>
-      <div class="mini-icm-player">
-        <button id="icmPlayBtn" type="button" class="clim-chip ${mi.playing ? "active" : ""}">
-          ${escapeHtml(mi.playing ? t.miniIcmPauseBtn : t.miniIcmPlayBtn)}
-        </button>
-        <input id="icmFrameSlider" type="range" min="0" max="${Math.max(0, sim.frames.length - 1)}" step="1" value="${mi.frameIdx}" />
-        <button id="icmPeakBtn" type="button" class="clim-chip ${!isFrame ? "active" : ""}">
-          ${escapeHtml(isFrame ? `${curMin}m` : t.miniIcmPeakBtn)}
-        </button>
-      </div>
-      ${svg}
-      <div class="mini-icm-hydro-legend">${escapeHtml(t.miniIcmHydroLegend)} · ${escapeHtml(demSource)} (~${Math.round(sim.dx)}m)</div>`;
-  }
-
-  return `
-    <div class="info-card mini-icm-card">
-      <div class="mini-icm-header">
-        <span class="info-label" style="margin-bottom:0;">${escapeHtml(t.miniIcmTitle)}</span>
-        <span class="mini-icm-badge">${escapeHtml(t.miniIcmBadge)}</span>
-      </div>
-      ${bodyHtml}
-      <div class="assumption-footnote">${escapeHtml(t.miniIcmNote)}</div>
-    </div>`;
-}
-
-function bindMiniIcmCardEvents(body, lat, lng, tideMpd) {
-  const mi = state.miniIcm;
-  const pinKey = `${lat.toFixed(5)},${lng.toFixed(5)}`;
-
-  body.querySelectorAll("[data-icm-mode]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (mi.status === "running") return;
-      mi.mode = btn.dataset.icmMode;
-      refreshActiveInspector();
-    });
-  });
-
-  const rainSlider = body.querySelector("#icmRainSlider");
-  if (rainSlider) {
-    rainSlider.addEventListener("input", (e) => {
-      const v = Number(e.target.value);
-      mi.rainMmHr = v;
-      const lbl = body.querySelector("#icmRainVal");
-      if (lbl) lbl.textContent = String(v);
-    });
-  }
-
-  const drainSlider = body.querySelector("#icmDrainSlider");
-  if (drainSlider) {
-    drainSlider.addEventListener("input", (e) => {
-      const v = Number(e.target.value);
-      mi.drainMmHr = v;
-      const lbl = body.querySelector("#icmDrainVal");
-      if (lbl) lbl.textContent = String(v);
-    });
-  }
-
-  body.querySelector("#icmClearBtn")?.addEventListener("click", clearMiniIcmOverlay);
-
-  body.querySelector("#icmRunBtn")?.addEventListener("click", async () => {
-    if (mi.status === "running") return;
-    stopMiniIcmPlayback();
-    const token = ++mi.runToken;
-    mi.status = "running";
-    mi.progress = 2;
-    mi.stage = "trace";
-    mi.errorMsg = "";
-    const rainMmHr = getDefaultMiniIcmRain();
-    mi.rainMmHr = rainMmHr;
-    refreshActiveInspector();
-
-    try {
-      const res = await runMiniIcmSimulation({
-        lidar,
-        lat,
-        lng,
-        mode: mi.mode,
-        rainMmHr,
-        drainMmHr: mi.drainMmHr,
-        tideMpd: Number(tideMpd) || 0,
-        onProgress: (pct, stage) => {
-          if (mi.runToken !== token) return;
-          mi.progress = pct;
-          mi.stage = stage;
-          const fill = document.querySelector(".mini-icm-progress-fill");
-          const txt = document.querySelector(".mini-icm-progress-txt");
-          const runBtn = document.querySelector("#icmRunBtn");
-          const t = I18N[state.lang];
-          if (fill) fill.style.width = `${pct}%`;
-          if (runBtn) runBtn.textContent = `${t.miniIcmRunningBtn} ${pct}%`;
-          if (txt) {
-            const st =
-              stage === "trace" ? t.miniIcmStageTrace : stage === "dem" ? t.miniIcmStageDem : t.miniIcmStageSolve;
-            txt.textContent = `${st} (${pct}%)`;
-          }
-        }
-      });
-      if (mi.runToken !== token) return;
-      mi.status = "ready";
-      mi.progress = 100;
-      mi.pinKey = pinKey;
-      mi.result = res;
-      mi.viewMode = "peak";
-      mi.frameIdx = Math.min(5, Math.max(0, res.sim.frames.length - 1));
-      ensureMiniIcmLayers();
-      refreshActiveInspector();
-    } catch (err) {
-      if (mi.runToken !== token) return;
-      mi.status = "error";
-      mi.errorMsg =
-        err?.message === "OCEAN_CELL"
-          ? I18N[state.lang].miniIcmOceanHint
-          : err?.message || "Simulation failed";
-      refreshActiveInspector();
-    }
-  });
-
-  body.querySelector("#icmPlayBtn")?.addEventListener("click", () => {
-    if (!mi.result) return;
-    if (mi.playing) {
-      stopMiniIcmPlayback();
-      refreshActiveInspector();
-      return;
-    }
-    mi.playing = true;
-    mi.viewMode = "frame";
-    ensureMiniIcmLayers();
-    refreshActiveInspector();
-    mi.playTimer = setInterval(() => {
-      if (!mi.result || !mi.playing) {
-        stopMiniIcmPlayback();
-        return;
-      }
-      mi.frameIdx = (mi.frameIdx + 1) % mi.result.sim.frames.length;
-      ensureMiniIcmLayers();
-      const slider = document.querySelector("#icmFrameSlider");
-      const peakBtn = document.querySelector("#icmPeakBtn");
-      if (slider) slider.value = String(mi.frameIdx);
-      if (peakBtn && mi.result.sim.timesMin[mi.frameIdx]) {
-        peakBtn.textContent = `${mi.result.sim.timesMin[mi.frameIdx]}m`;
-      }
-    }, 450);
-  });
-
-  body.querySelector("#icmFrameSlider")?.addEventListener("input", (e) => {
-    if (!mi.result) return;
-    stopMiniIcmPlayback();
-    mi.viewMode = "frame";
-    mi.frameIdx = Number(e.target.value);
-    ensureMiniIcmLayers();
-    refreshActiveInspector();
-  });
-
-  body.querySelector("#icmPeakBtn")?.addEventListener("click", () => {
-    if (!mi.result) return;
-    stopMiniIcmPlayback();
-    mi.viewMode = "peak";
-    ensureMiniIcmLayers();
-    refreshActiveInspector();
-  });
 }
 
 // --- Selection, Custom Pin, Fly-To & Preparedness Inspector ---
@@ -2119,8 +1650,6 @@ function renderCustomInspector(pin) {
 
     ${buildRainImpactCardHtml(pin.lat, pin.lng, sample)}
 
-    ${buildMiniIcmCardHtml(pin.lat, pin.lng, Boolean(sample?.isOcean))}
-
     ${buildClimateTimelineHtml(pin.lat, pin.lng)}
 
     <div class="info-card">
@@ -2187,8 +1716,6 @@ function renderCustomInspector(pin) {
       selectLocation(btn.dataset.jump, true);
     });
   });
-
-  bindMiniIcmCardEvents(body, pin.lat, pin.lng, sample?.waterLevelMpd || 0);
 
   drawer.classList.remove("hidden");
   document.body.classList.add("inspector-open");
@@ -2355,8 +1882,6 @@ function renderInspector(loc) {
 
     ${buildRainImpactCardHtml(loc.lat, loc.lng, sample)}
 
-    ${buildMiniIcmCardHtml(loc.lat, loc.lng, Boolean(sample?.isOcean))}
-
     ${buildClimateTimelineHtml(loc.lat, loc.lng)}
 
     ${
@@ -2415,8 +1940,6 @@ function renderInspector(loc) {
       ${escapeHtml(t.fieldCoords)}: ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}
     </div>
   `;
-
-  bindMiniIcmCardEvents(body, loc.lat, loc.lng, sample?.waterLevelMpd || 0);
 
   drawer.classList.remove("hidden");
   document.body.classList.add("inspector-open");

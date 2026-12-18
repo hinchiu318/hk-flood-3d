@@ -8,8 +8,5 @@
 /data/lidar_lod2/*
   Cache-Control: public, max-age=2592000
 
-/data/stormwater_pipes.json
-  Cache-Control: public, max-age=604800
-
 /index.html
   Cache-Control: public, max-age=0, must-revalidate

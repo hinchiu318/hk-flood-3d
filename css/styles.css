@@ -1872,3 +1872,14 @@ body.inspector-open .depth-legend-title {
     transform: translateY(110%);
   }
 }
+
+/* DSD stormwater pipe reference overlay toggle */
+.dot-pipe { background: linear-gradient(90deg, #38bdf8, #2dd4bf); width: 16px; border-radius: 99px; }
+.layer-status {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  padding: 2px 4px 4px 26px;
+}
+.layer-status.hidden { display: none; }
+.layer-status.is-error { color: #f87171; }

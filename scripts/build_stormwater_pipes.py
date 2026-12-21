@@ -22,6 +22,8 @@ Usage: python3 scripts/build_stormwater_pipes.py
 import datetime
 import json
 import os
+import time
+import urllib.error
 import urllib.request
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -38,10 +40,16 @@ LINE_LAYERS = [
 MANHOLE = ("dsd_rcd_1629267205232_64331", "Manhole_Stormwater")
 
 
-def get_json(url):
+def get_json(url, retries=3):
     req = urllib.request.Request(url, headers={"User-Agent": "HK-Flood-3D-Public-Map/1.0"})
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    for attempt in range(1, retries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt == retries:
+                raise
+            time.sleep(2 * attempt)
 
 
 def fetch_all(ds_id, type_name):
@@ -77,7 +85,8 @@ def main():
             for part in parts:
                 flat = [kind]
                 prev = None
-                for x, y in part:
+                for pt in part:
+                    x, y = pt[0], pt[1]
                     p = (round(x, PREC), round(y, PREC))
                     if p != prev:
                         flat.extend(p)

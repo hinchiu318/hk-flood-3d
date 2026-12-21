@@ -1,4 +1,4 @@
-import { I18N } from "./i18n.js?v=27";
+import { I18N } from "./i18n.js?v=28";
 import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=22";
 import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=27";
 import { searchHKAddress, searchLocalHKPlaces } from "./hk_search.js?v=22";
@@ -3460,6 +3460,8 @@ function renderInquiryModal() {
   const authorName = (state.lang === "tc" ? a.name_tc : a.name_en) || "Hin";
   const authorCred = (state.lang === "tc" ? a.credentials_tc : a.credentials_en) || "";
   const authorBio = (state.lang === "tc" ? a.bio_tc : a.bio_en) || "";
+  const web3Key = (a.web3forms_key || "").trim();
+  const formspreeUrl = (a.formspree_endpoint || "").trim();
   const email = (a.email || "").trim();
   const formUrl = (a.inquiry_form_url || "").trim();
 
@@ -3482,11 +3484,16 @@ function renderInquiryModal() {
         <input id="inqName" type="text" placeholder="${escapeHtml(t.inquiryNamePh)}" />
       </div>
       <div class="inquiry-field">
+        <label for="inqContact">${escapeHtml(t.inquiryContactLabel)}</label>
+        <input id="inqContact" type="text" placeholder="${escapeHtml(t.inquiryContactPh)}" />
+      </div>
+      <input id="inqBotcheck" type="text" name="botcheck" tabindex="-1" autocomplete="off" style="display:none;" aria-hidden="true" />
+      <div class="inquiry-field">
         <label for="inqMsg">${escapeHtml(t.inquiryMsgLabel)}</label>
         <textarea id="inqMsg" placeholder="${escapeHtml(t.inquiryMsgPh)}"></textarea>
       </div>
       <div id="inqFeedback" class="inquiry-feedback hidden"></div>
-      <button type="submit" class="btn btn-primary" style="width:100%;">${escapeHtml(t.inquirySubmitBtn)}</button>
+      <button id="inqSubmitBtn" type="submit" class="btn btn-primary" style="width:100%;">${escapeHtml(t.inquirySubmitBtn)}</button>
       ${
         email || formUrl
           ? `<div class="inquiry-ext-links">
@@ -3500,12 +3507,18 @@ function renderInquiryModal() {
 
   el.querySelector("#inquiryForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    // Honeypot anti-spam trap
+    if ((el.querySelector("#inqBotcheck")?.value || "").trim()) return;
+
     const typeSel = el.querySelector("#inqType");
     const typeId = typeSel?.value || "talk";
     const typeLabel = typeSel?.options?.[typeSel.selectedIndex]?.text || typeId;
     const sender = (el.querySelector("#inqName")?.value || "").trim();
-    const msg = (el.querySelector("#inqMsg")?.value || "").trim();
+    const contact = (el.querySelector("#inqContact")?.value || "").trim();
+    const msgEl = el.querySelector("#inqMsg");
+    const msg = (msgEl?.value || "").trim();
     const fb = el.querySelector("#inqFeedback");
+    const submitBtn = el.querySelector("#inqSubmitBtn");
 
     if (!msg) {
       fb.className = "inquiry-feedback is-error";
@@ -3513,19 +3526,105 @@ function renderInquiryModal() {
       return;
     }
 
+    if ((web3Key || formspreeUrl) && !contact) {
+      fb.className = "inquiry-feedback is-error";
+      fb.textContent = t.inquiryNeedContact;
+      return;
+    }
+
     const subjBase =
       (state.lang === "tc" ? a.inquiry_subject_tc : a.inquiry_subject_en) ||
       "HK Flood Risk Map Inquiry";
+    const spotStr = state.activeReportContext ? `${state.activeReportContext.name} (${window.location.href})` : "";
     const summaryText = [
       `${subjBase} — ${typeLabel}`,
       sender ? `From: ${sender}` : "",
+      contact ? `Contact: ${contact}` : "",
       `Message: ${msg}`,
-      state.activeReportContext ? `Map Spot: ${state.activeReportContext.name} (${window.location.href})` : `Page: ${window.location.href}`
+      spotStr ? `Map Spot: ${spotStr}` : `Page: ${window.location.href}`
     ]
       .filter(Boolean)
       .join("\n");
 
     trackEvent("inquiry_submit", typeId);
+
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+
+    if (web3Key || formspreeUrl) {
+      const origLabel = submitBtn?.textContent || t.inquirySubmitBtn;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = t.inquirySendingBtn;
+      }
+      fb.className = "inquiry-feedback hidden";
+
+      try {
+        let ok = false;
+        if (web3Key) {
+          const res = await fetch("https://api.web3forms.com/submit", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json"
+            },
+            body: JSON.stringify({
+              access_key: web3Key,
+              subject: `${subjBase} — ${typeLabel}`,
+              from_name: sender || "HK Flood Risk Map Visitor",
+              ...(isEmail ? { replyto: contact } : {}),
+              inquiry_type: typeLabel,
+              sender: sender || "(not provided)",
+              contact,
+              map_spot: spotStr || "(none)",
+              page_url: window.location.href,
+              message: msg,
+              botcheck: false
+            })
+          });
+          const data = await res.json().catch(() => null);
+          ok = res.ok && Boolean(data?.success);
+        } else {
+          const res = await fetch(formspreeUrl, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json"
+            },
+            body: JSON.stringify({
+              _subject: `${subjBase} — ${typeLabel}`,
+              inquiry_type: typeLabel,
+              name: sender || "(not provided)",
+              contact,
+              ...(isEmail ? { email: contact } : {}),
+              map_spot: spotStr || "(none)",
+              page_url: window.location.href,
+              message: msg
+            })
+          });
+          ok = res.ok;
+        }
+
+        if (ok) {
+          fb.className = "inquiry-feedback";
+          fb.textContent = t.inquirySentOk;
+          if (msgEl) msgEl.value = "";
+        } else {
+          throw new Error("Submit rejected");
+        }
+      } catch (_) {
+        try {
+          await navigator.clipboard.writeText(summaryText);
+        } catch (__) {}
+        fb.className = "inquiry-feedback is-error";
+        fb.textContent = t.inquirySendErr;
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origLabel;
+        }
+      }
+      return;
+    }
 
     if (formUrl) {
       window.open(formUrl, "_blank", "noopener,noreferrer");

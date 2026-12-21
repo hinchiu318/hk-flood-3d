@@ -2336,3 +2336,256 @@ body.theme-light .btn-whatsapp {
 }
 .layer-status.hidden { display: none; }
 .layer-status.is-error { color: #f87171; }
+
+/* MiniICM Click-to-Trace Catchment & 2D Shallow-Water Simulator */
+.mini-icm-card {
+  border-color: rgba(56, 189, 248, 0.34);
+}
+.mini-icm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mini-icm-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-coastal-bg);
+  color: var(--accent-coastal);
+  border: 1px solid rgba(34, 211, 238, 0.32);
+  white-space: nowrap;
+}
+.mini-icm-desc {
+  font-size: 11.2px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  margin: 6px 0 8px;
+}
+.mini-icm-mode-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.mini-icm-mode-row .clim-chip {
+  font-size: 10.5px;
+  padding: 5px 6px;
+  line-height: 1.25;
+}
+.mini-icm-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+.mini-icm-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.2px;
+  color: var(--text-secondary);
+}
+.mini-icm-slider-row strong {
+  color: var(--text-primary);
+}
+.mini-icm-slider-row input[type="range"] {
+  width: 100%;
+  accent-color: #0ea5e9;
+  cursor: pointer;
+}
+.mini-icm-actions {
+  display: flex;
+  gap: 6px;
+}
+.mini-icm-run-btn {
+  flex: 1;
+  font-size: 12px;
+  padding: 8px 10px;
+}
+.mini-icm-clear-btn {
+  font-size: 11.5px;
+  padding: 8px 10px;
+}
+.mini-icm-progress-wrap {
+  margin-top: 8px;
+}
+.mini-icm-progress-bar {
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+.mini-icm-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0ea5e9, #2dd4bf);
+  transition: width 0.15s ease;
+}
+.mini-icm-progress-txt {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+.mini-icm-error {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--accent-danger);
+}
+.mini-icm-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+.mini-icm-kpi {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, 0.22);
+  border: 1px solid var(--border);
+}
+body.theme-light .mini-icm-kpi {
+  background: rgba(241, 245, 249, 0.85);
+}
+.mini-icm-kpi-lbl {
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+.mini-icm-kpi-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+}
+.mini-icm-kpi-val.is-hi { color: var(--accent-coastal); }
+.mini-icm-kpi-val.is-warn { color: #f97316; }
+.mini-icm-player {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+}
+.mini-icm-player input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: #22d3ee;
+  cursor: pointer;
+}
+.mini-icm-player .clim-chip {
+  padding: 4px 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.mini-icm-svg {
+  display: block;
+  margin-top: 8px;
+  color: var(--text-secondary);
+}
+.mini-icm-hydro-legend {
+  font-size: 10.2px;
+  color: var(--text-secondary);
+  margin-top: 3px;
+  line-height: 1.35;
+}
+.mini-icm-dim-note {
+  margin-top: 7px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: var(--accent-coastal);
+  font-size: 10.8px;
+  line-height: 1.4;
+}
+body.theme-light .mini-icm-dim-note {
+  background: rgba(2, 132, 199, 0.08);
+  border-color: rgba(2, 132, 199, 0.25);
+  color: #0369a1;
+}
+.mini-icm-assumptions {
+  margin-top: 8px;
+  border-top: 1px dashed var(--border);
+  padding-top: 6px;
+}
+.mini-icm-assumptions summary {
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  user-select: none;
+}
+.mini-icm-assumptions summary:hover {
+  color: var(--text-primary);
+}
+.mini-icm-assumptions ul {
+  margin: 6px 0 2px 15px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10.8px;
+  line-height: 1.42;
+  color: var(--text-secondary);
+}
+.mini-icm-bldg-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  cursor: pointer;
+  user-select: none;
+}
+.mini-icm-bldg-toggle input {
+  accent-color: #0ea5e9;
+  cursor: pointer;
+}
+.mini-icm-layer-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 9px;
+}
+.mini-icm-layer-row .clim-chip {
+  font-size: 10.8px;
+  padding: 5px 6px;
+}
+.mini-icm-risk-pill {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.45;
+  color: #0f172a;
+}
+.mini-icm-risk-pill.is-r0 { background: rgba(148,163,184,0.28); color: var(--text-primary); }
+.mini-icm-risk-pill.is-r1 { background: #4ade80; color: #052e16; }
+.mini-icm-risk-pill.is-r2 { background: #facc15; color: #422006; }
+.mini-icm-risk-pill.is-r3 { background: #fb923c; color: #431407; }
+.mini-icm-risk-pill.is-r4 { background: #ef4444; color: #ffffff; }
+.mini-icm-risk-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px 8px;
+  margin-top: 7px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, 0.22);
+  border: 1px solid var(--border);
+  font-size: 10.3px;
+  color: var(--text-secondary);
+}
+body.theme-light .mini-icm-risk-legend {
+  background: rgba(241, 245, 249, 0.85);
+}
+.mini-icm-risk-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+}

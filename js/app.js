@@ -1,9 +1,15 @@
-import { I18N } from "./i18n.js?v=22";
+import { I18N } from "./i18n.js?v=26";
 import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=22";
 import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=22";
 import { searchHKAddress, searchLocalHKPlaces } from "./hk_search.js?v=22";
 import { initAnalytics, trackEvent } from "./analytics.js?v=22";
 import { downloadShareCard } from "./share_card.js?v=22";
+import {
+  runMiniIcmSimulation,
+  renderDepthFrameToDataUrl,
+  renderRiskFrameToDataUrl,
+  buildHydrographSvg
+} from "./mini_icm_controller.js?v=26";
 
 const STYLES = {
   dark: "https://tiles.openfreemap.org/styles/dark",
@@ -55,6 +61,24 @@ const state = {
   dsdMeta: {
     blockagePdfEn: "",
     blockagePdfTc: ""
+  },
+  miniIcm: {
+    status: "idle", // "idle" | "running" | "ready" | "error"
+    progress: 0,
+    stage: "",
+    mode: "local", // "local" | "catchment"
+    rainMmHr: null,
+    drainMmHr: 30,
+    pinKey: "",
+    result: null,
+    viewMode: "peak", // "peak" | "frame"
+    layerMode: "depth", // "depth" | "risk"
+    useBuildings: true,
+    frameIdx: 5,
+    playing: false,
+    playTimer: null,
+    errorMsg: "",
+    runToken: 0
   }
 };
 
@@ -938,7 +962,7 @@ async function setup3DScene() {
         type: "raster",
         source: "lidar-pluvial-tiles",
         paint: {
-          "raster-opacity": state.layers.pluvial && activeRain >= 50 ? 0.84 : 0,
+          "raster-opacity": getEffectivePluvialOpacity(activeRain),
           "raster-fade-duration": 0,
           "raster-resampling": "nearest"
         }
@@ -980,6 +1004,9 @@ async function setup3DScene() {
   // 4b. Optional DSD stormwater pipe reference overlay (drawn above the flood rasters,
   // beneath the flood-risk beacons, blockage points and labels added below)
   ensureStormwaterLayers();
+
+  // 4c. Optional MiniICM bounded 2D catchment flood overlay (if a simulation is active)
+  ensureMiniIcmLayers();
 
   // 5. 3D Flood Risk Beacons, Footprints, Live Rainfall Columns & Labels
   const geo = buildFloodGeoJSON();
@@ -1241,7 +1268,7 @@ function updateLiDARFloodOverlay(fetchHigherLod = false) {
     map.setPaintProperty(
       "lidar-pluvial-layer",
       "raster-opacity",
-      showPluvial ? 0.82 : 0
+      getEffectivePluvialOpacity(activeRain)
     );
   }
 
@@ -1521,6 +1548,556 @@ function setCustomMarker(lng, lat) {
   customMarker = new maplibregl.Marker({ element: el })
     .setLngLat([lng, lat])
     .addTo(map);
+}
+
+// --- MiniICM Click-to-Trace Catchment & Bounded 2D Simulation ---
+
+function getEffectivePluvialOpacity(activeRain = getActiveRainMmHr()) {
+  if (!state.layers.pluvial || activeRain < 50) return 0;
+  return state.miniIcm.result ? 0.14 : 0.84;
+}
+
+function syncPluvialLayerOpacity() {
+  if (!map || !map.getLayer("lidar-pluvial-layer")) return;
+  map.setPaintProperty("lidar-pluvial-layer", "raster-opacity", getEffectivePluvialOpacity());
+}
+
+function getMiniIcmImageCoords(bounds) {
+  const [west, south, east, north] = bounds;
+  return [
+    [west, north],
+    [east, north],
+    [east, south],
+    [west, south]
+  ];
+}
+
+function getMiniIcmActiveFrameUrl() {
+  const mi = state.miniIcm;
+  if (!mi.result) return null;
+  const { sim } = mi.result;
+  if (mi.layerMode === "risk" && sim.riskFrame) {
+    return renderRiskFrameToDataUrl(sim.riskFrame, sim.nx, sim.ny);
+  }
+  const frame =
+    mi.viewMode === "frame" && sim.frames[mi.frameIdx]
+      ? sim.frames[mi.frameIdx]
+      : sim.peakFrame;
+  return renderDepthFrameToDataUrl(frame, sim.nx, sim.ny);
+}
+
+function ensureMiniIcmLayers() {
+  const mi = state.miniIcm;
+  if (!map || !isStormwaterStyleReady() || !mi.result) return;
+
+  const { traced, sim } = mi.result;
+  const url = getMiniIcmActiveFrameUrl();
+  const coords = getMiniIcmImageCoords(sim.bounds);
+  if (!url) return;
+
+  const firstSymbol = findFirstSymbolLayerId();
+  const beforeId =
+    (firstSymbol && firstSymbol !== "blockage-labels" && firstSymbol !== "flood-labels" ? firstSymbol : null) ||
+    ["stormwater-culverts", "rainfall-3d-columns", "flood-zones-3d"].find((id) => map.getLayer(id));
+
+  const depthSrc = map.getSource("mini-icm-depth-src");
+  if (!depthSrc) {
+    map.addSource("mini-icm-depth-src", {
+      type: "image",
+      url,
+      coordinates: coords
+    });
+  } else if (typeof depthSrc.updateImage === "function") {
+    depthSrc.updateImage({ url, coordinates: coords });
+  }
+
+  if (!map.getLayer("mini-icm-depth-layer")) {
+    map.addLayer(
+      {
+        id: "mini-icm-depth-layer",
+        type: "raster",
+        source: "mini-icm-depth-src",
+        paint: {
+          "raster-opacity": 0.88,
+          "raster-fade-duration": 0,
+          "raster-resampling": "linear"
+        }
+      },
+      beforeId
+    );
+  }
+
+  const catchSrc = map.getSource("mini-icm-catchment-src");
+  if (!catchSrc) {
+    map.addSource("mini-icm-catchment-src", { type: "geojson", data: traced.catchmentGeoJSON });
+  } else {
+    catchSrc.setData(traced.catchmentGeoJSON);
+  }
+
+  if (!map.getLayer("mini-icm-catchment-fill")) {
+    map.addLayer(
+      {
+        id: "mini-icm-catchment-fill",
+        type: "fill",
+        source: "mini-icm-catchment-src",
+        paint: {
+          "fill-color": "#38bdf8",
+          "fill-opacity": 0.08
+        }
+      },
+      beforeId
+    );
+  }
+  if (!map.getLayer("mini-icm-catchment-line")) {
+    map.addLayer(
+      {
+        id: "mini-icm-catchment-line",
+        type: "line",
+        source: "mini-icm-catchment-src",
+        paint: {
+          "line-color": state.theme === "dark" ? "#38bdf8" : "#0284c7",
+          "line-width": 2.0,
+          "line-dasharray": [3, 2],
+          "line-opacity": 0.9
+        }
+      },
+      beforeId
+    );
+  }
+
+  const flowSrc = map.getSource("mini-icm-flowpath-src");
+  const outfallGeo = {
+    type: "FeatureCollection",
+    features: traced.outfall
+      ? [
+          {
+            type: "Feature",
+            properties: { isOcean: traced.outfall.isOcean ? 1 : 0 },
+            geometry: { type: "Point", coordinates: [traced.outfall.lng, traced.outfall.lat] }
+          }
+        ]
+      : []
+  };
+  if (!flowSrc) {
+    map.addSource("mini-icm-flowpath-src", { type: "geojson", data: traced.flowPathGeoJSON });
+  } else {
+    flowSrc.setData(traced.flowPathGeoJSON);
+  }
+  const outSrc = map.getSource("mini-icm-outfall-src");
+  if (!outSrc) {
+    map.addSource("mini-icm-outfall-src", { type: "geojson", data: outfallGeo });
+  } else {
+    outSrc.setData(outfallGeo);
+  }
+
+  if (!map.getLayer("mini-icm-flowpath-line")) {
+    map.addLayer(
+      {
+        id: "mini-icm-flowpath-line",
+        type: "line",
+        source: "mini-icm-flowpath-src",
+        paint: {
+          "line-color": state.theme === "dark" ? "#2dd4bf" : "#0f766e",
+          "line-width": 2.6,
+          "line-dasharray": [2, 1.5],
+          "line-opacity": 0.95
+        }
+      },
+      beforeId
+    );
+  }
+  if (!map.getLayer("mini-icm-outfall-pt")) {
+    map.addLayer(
+      {
+        id: "mini-icm-outfall-pt",
+        type: "circle",
+        source: "mini-icm-outfall-src",
+        paint: {
+          "circle-radius": 6,
+          "circle-color": "#14b8a6",
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 2
+        }
+      },
+      beforeId
+    );
+  }
+  syncPluvialLayerOpacity();
+}
+
+function stopMiniIcmPlayback() {
+  if (state.miniIcm.playTimer) {
+    clearInterval(state.miniIcm.playTimer);
+    state.miniIcm.playTimer = null;
+  }
+  state.miniIcm.playing = false;
+}
+
+function clearMiniIcmOverlay() {
+  stopMiniIcmPlayback();
+  state.miniIcm.runToken++;
+  state.miniIcm.result = null;
+  state.miniIcm.status = "idle";
+  state.miniIcm.progress = 0;
+  state.miniIcm.errorMsg = "";
+  if (map) {
+    const layers = [
+      "mini-icm-outfall-pt",
+      "mini-icm-flowpath-line",
+      "mini-icm-catchment-line",
+      "mini-icm-catchment-fill",
+      "mini-icm-depth-layer"
+    ];
+    for (const id of layers) {
+      if (map.getLayer(id)) map.removeLayer(id);
+    }
+    const sources = [
+      "mini-icm-outfall-src",
+      "mini-icm-flowpath-src",
+      "mini-icm-catchment-src",
+      "mini-icm-depth-src"
+    ];
+    for (const id of sources) {
+      if (map.getSource(id)) map.removeSource(id);
+    }
+  }
+  syncPluvialLayerOpacity();
+  refreshActiveInspector();
+}
+
+function getDefaultMiniIcmRain() {
+  if (state.miniIcm.rainMmHr !== null) return state.miniIcm.rainMmHr;
+  const activeRain = getActiveRainMmHr();
+  return Math.round(Math.max(80, Math.min(260, activeRain >= 50 ? activeRain : 134)));
+}
+
+function buildMiniIcmCardHtml(lat, lng, isOcean) {
+  const t = I18N[state.lang];
+  const mi = state.miniIcm;
+  const pinKey = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+  const rainVal = getDefaultMiniIcmRain();
+  const drainVal = mi.drainMmHr;
+  const isRunning = mi.status === "running";
+  const hasMatchResult = mi.result && mi.pinKey === pinKey;
+
+  if (isOcean) {
+    return `
+      <div class="info-card mini-icm-card">
+        <div class="mini-icm-header">
+          <span class="info-label" style="margin-bottom:0;">${escapeHtml(t.miniIcmTitle)}</span>
+          <span class="mini-icm-badge">${escapeHtml(t.miniIcmBadge)}</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--text-secondary);margin-top:6px;line-height:1.45;">
+          ${escapeHtml(t.miniIcmOceanHint)}
+        </div>
+      </div>`;
+  }
+
+  let bodyHtml = `
+    <div class="mini-icm-desc">${escapeHtml(t.miniIcmDesc)}</div>
+    <div class="mini-icm-mode-row" role="group" aria-label="Simulation Mode">
+      <button type="button" class="clim-chip ${mi.mode === "local" ? "active" : ""}" data-icm-mode="local" ${isRunning ? "disabled" : ""}>${escapeHtml(t.miniIcmModeLocal)}</button>
+      <button type="button" class="clim-chip ${mi.mode === "catchment" ? "active" : ""}" data-icm-mode="catchment" ${isRunning ? "disabled" : ""}>${escapeHtml(t.miniIcmModeCatchment)}</button>
+    </div>
+    <div class="mini-icm-sliders">
+      <label class="mini-icm-slider-row">
+        <span>${escapeHtml(t.miniIcmRainLabel)}: <strong id="icmRainVal">${rainVal}</strong> mm/h</span>
+        <input id="icmRainSlider" type="range" min="40" max="260" step="5" value="${rainVal}" ${isRunning ? "disabled" : ""} />
+      </label>
+      <label class="mini-icm-slider-row">
+        <span>${escapeHtml(t.miniIcmDrainLabel)}: <strong id="icmDrainVal">${drainVal}</strong> mm/h</span>
+        <input id="icmDrainSlider" type="range" min="0" max="80" step="5" value="${drainVal}" ${isRunning ? "disabled" : ""} />
+      </label>
+      <label class="mini-icm-bldg-toggle">
+        <input id="icmBuildingsChk" type="checkbox" ${mi.useBuildings ? "checked" : ""} ${isRunning ? "disabled" : ""} />
+        <span>${escapeHtml(t.miniIcmBuildingsToggle)}</span>
+      </label>
+    </div>
+    <div class="mini-icm-actions">
+      <button id="icmRunBtn" type="button" class="btn btn-primary mini-icm-run-btn" ${isRunning ? "disabled" : ""}>
+        ${escapeHtml(isRunning ? `${t.miniIcmRunningBtn} ${mi.progress}%` : t.miniIcmRunBtn)}
+      </button>
+      ${
+        mi.result
+          ? `<button id="icmClearBtn" type="button" class="btn mini-icm-clear-btn">${escapeHtml(t.miniIcmClearBtn)}</button>`
+          : ""
+      }
+    </div>`;
+
+  if (isRunning) {
+    const stageText =
+      mi.stage === "trace"
+        ? t.miniIcmStageTrace
+        : mi.stage === "dem"
+        ? t.miniIcmStageDem
+        : t.miniIcmStageSolve;
+    bodyHtml += `
+      <div class="mini-icm-progress-wrap">
+        <div class="mini-icm-progress-bar"><div class="mini-icm-progress-fill" style="width:${mi.progress}%"></div></div>
+        <div class="mini-icm-progress-txt">${escapeHtml(stageText)} (${mi.progress}%)</div>
+      </div>`;
+  } else if (mi.status === "error" && mi.errorMsg) {
+    bodyHtml += `<div class="mini-icm-error">${escapeHtml(mi.errorMsg)}</div>`;
+  }
+
+  if (hasMatchResult) {
+    const { traced, sim, demSource } = mi.result;
+    const isFrame = mi.viewMode === "frame";
+    const isRiskLayer = mi.layerMode === "risk";
+    const curMin = isFrame && sim.timesMin[mi.frameIdx] ? sim.timesMin[mi.frameIdx] : 90;
+    const svg = buildHydrographSvg(mi.result, isFrame ? mi.frameIdx : -1, state.lang);
+    const riskCls = Math.min(4, Math.max(0, Number(sim.peakPointRiskClass) || 0));
+    const riskLabels = Array.isArray(t.miniIcmRiskLabels) ? t.miniIcmRiskLabels : ["None", "Low", "Medium", "High", "Extreme"];
+    const riskLabel = riskLabels[riskCls] || "None";
+    const highExtArea = ((sim.hazardAreaM2?.high || 0) + (sim.hazardAreaM2?.extreme || 0));
+    const highExtFmt = highExtArea >= 10000 ? `${(highExtArea / 10000).toFixed(2)} ha` : `${highExtArea.toLocaleString()} m²`;
+    const diagParts = [];
+    if ((sim.buildingCellsBlocked || 0) > 0) diagParts.push(`${state.lang === "tc" ? "建築阻擋" : "Buildings"} ${sim.buildingCellsBlocked}`);
+    if ((sim.ruralCellPct || 0) > 0) diagParts.push(`${state.lang === "tc" ? "山坡入滲" : "Rural CN"} ${sim.ruralCellPct}%`);
+    if ((sim.externalTribCount || 0) > 0) diagParts.push(`${state.lang === "tc" ? "外部支流" : "Ext Tribs"} ${sim.externalTribCount} (+${(sim.externalTribAreaKm2 || 0).toFixed(2)} km²)`);
+    if (sim.hasTunnelIntercept) diagParts.push(state.lang === "tc" ? "已計截洪隧道" : "Tunnel Intercept");
+    if ((sim.massBalance?.coastalInM3 || 0) > 10) diagParts.push(`${state.lang === "tc" ? "海水湧入" : "Surge in"} ${Math.round(sim.massBalance.coastalInM3).toLocaleString()} m³`);
+
+    bodyHtml += `
+      <div class="mini-icm-layer-row" role="group" aria-label="Result Layer">
+        <button type="button" class="clim-chip ${!isRiskLayer ? "active" : ""}" data-icm-layer="depth">${escapeHtml(t.miniIcmLayerDepth)}</button>
+        <button type="button" class="clim-chip ${isRiskLayer ? "active" : ""}" data-icm-layer="risk">${escapeHtml(t.miniIcmLayerRisk)}</button>
+      </div>
+      <div class="mini-icm-kpis">
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiRisk)}</div>
+          <div class="mini-icm-kpi-val"><span class="mini-icm-risk-pill is-r${riskCls}">${escapeHtml(riskLabel)}</span> <span style="font-size:10.5px;opacity:0.78;">${(sim.peakPointHazard || 0).toFixed(2)}</span></div>
+        </div>
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiHighArea)}</div>
+          <div class="mini-icm-kpi-val ${highExtArea > 0 ? "is-warn" : ""}">${highExtFmt}</div>
+        </div>
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiArea)}</div>
+          <div class="mini-icm-kpi-val">${traced.upstreamAreaKm2.toFixed(2)} km²</div>
+        </div>
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiGrid)}</div>
+          <div class="mini-icm-kpi-val">${sim.nx}×${sim.ny} · ${(sim.runtimeMs / 1000).toFixed(1)}s</div>
+        </div>
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiPtDepth)}</div>
+          <div class="mini-icm-kpi-val is-hi">${sim.peakPointDepthM.toFixed(2)} m</div>
+        </div>
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiMaxDepth)}</div>
+          <div class="mini-icm-kpi-val is-warn">${sim.peakDomainDepthM.toFixed(2)} m</div>
+        </div>
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiSpeed)}</div>
+          <div class="mini-icm-kpi-val">${sim.peakDomainSpeedMs.toFixed(2)} m/s</div>
+        </div>
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiMass)}</div>
+          <div class="mini-icm-kpi-val">${sim.massBalance.errorPct.toFixed(2)}%</div>
+        </div>
+      </div>
+      ${
+        isRiskLayer
+          ? `<div class="mini-icm-risk-legend">
+               <span><i style="background:#22c55e;"></i>${escapeHtml(riskLabels[1])} &lt;0.75</span>
+               <span><i style="background:#facc15;"></i>${escapeHtml(riskLabels[2])} 0.75–1.25</span>
+               <span><i style="background:#f97316;"></i>${escapeHtml(riskLabels[3])} 1.25–2.0</span>
+               <span><i style="background:#dc2626;"></i>${escapeHtml(riskLabels[4])} ≥2.0</span>
+             </div>`
+          : ""
+      }
+      <div class="mini-icm-player">
+        <button id="icmPlayBtn" type="button" class="clim-chip ${mi.playing ? "active" : ""}">
+          ${escapeHtml(mi.playing ? t.miniIcmPauseBtn : t.miniIcmPlayBtn)}
+        </button>
+        <input id="icmFrameSlider" type="range" min="0" max="${Math.max(0, sim.frames.length - 1)}" step="1" value="${mi.frameIdx}" />
+        <button id="icmPeakBtn" type="button" class="clim-chip ${!isFrame ? "active" : ""}">
+          ${escapeHtml(isFrame ? `${curMin}m` : t.miniIcmPeakBtn)}
+        </button>
+      </div>
+      ${svg}
+      <div class="mini-icm-hydro-legend">${escapeHtml(t.miniIcmHydroLegend)} · ${escapeHtml(demSource)} (~${Math.round(sim.dx)}m)${diagParts.length ? ` · ${escapeHtml(diagParts.join(" · "))}` : ""}</div>
+      ${
+        state.layers.pluvial && getActiveRainMmHr() >= 50
+          ? `<div class="mini-icm-dim-note">${escapeHtml(t.miniIcmPluvialDimmed)}</div>`
+          : ""
+      }`;
+  }
+
+  const assumptionsHtml = Array.isArray(t.miniIcmAssumptionsList)
+    ? `<details class="mini-icm-assumptions">
+         <summary>${escapeHtml(t.miniIcmAssumptionsTitle)}</summary>
+         <ul>${t.miniIcmAssumptionsList.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+       </details>`
+    : "";
+
+  return `
+    <div class="info-card mini-icm-card">
+      <div class="mini-icm-header">
+        <span class="info-label" style="margin-bottom:0;">${escapeHtml(t.miniIcmTitle)}</span>
+        <span class="mini-icm-badge">${escapeHtml(t.miniIcmBadge)}</span>
+      </div>
+      ${bodyHtml}
+      ${assumptionsHtml}
+      <div class="assumption-footnote">${escapeHtml(t.miniIcmNote)}</div>
+    </div>`;
+}
+
+function bindMiniIcmCardEvents(body, lat, lng, tideMpd) {
+  const mi = state.miniIcm;
+  const pinKey = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+
+  body.querySelectorAll("[data-icm-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (mi.status === "running") return;
+      mi.mode = btn.dataset.icmMode;
+      refreshActiveInspector();
+    });
+  });
+
+  const rainSlider = body.querySelector("#icmRainSlider");
+  if (rainSlider) {
+    rainSlider.addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      mi.rainMmHr = v;
+      const lbl = body.querySelector("#icmRainVal");
+      if (lbl) lbl.textContent = String(v);
+    });
+  }
+
+  const drainSlider = body.querySelector("#icmDrainSlider");
+  if (drainSlider) {
+    drainSlider.addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      mi.drainMmHr = v;
+      const lbl = body.querySelector("#icmDrainVal");
+      if (lbl) lbl.textContent = String(v);
+    });
+  }
+
+  body.querySelector("#icmBuildingsChk")?.addEventListener("change", (e) => {
+    mi.useBuildings = Boolean(e.target.checked);
+  });
+
+  body.querySelectorAll("[data-icm-layer]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!mi.result) return;
+      stopMiniIcmPlayback();
+      mi.layerMode = btn.dataset.icmLayer;
+      if (mi.layerMode === "risk") mi.viewMode = "peak";
+      ensureMiniIcmLayers();
+      refreshActiveInspector();
+    });
+  });
+
+  body.querySelector("#icmClearBtn")?.addEventListener("click", clearMiniIcmOverlay);
+
+  body.querySelector("#icmRunBtn")?.addEventListener("click", async () => {
+    if (mi.status === "running") return;
+    stopMiniIcmPlayback();
+    const token = ++mi.runToken;
+    mi.status = "running";
+    mi.progress = 2;
+    mi.stage = "trace";
+    mi.errorMsg = "";
+    const rainMmHr = getDefaultMiniIcmRain();
+    mi.rainMmHr = rainMmHr;
+    refreshActiveInspector();
+
+    try {
+      const res = await runMiniIcmSimulation({
+        lidar,
+        map,
+        lat,
+        lng,
+        mode: mi.mode,
+        rainMmHr,
+        drainMmHr: mi.drainMmHr,
+        tideMpd: Number(tideMpd) || 0,
+        useBuildings: mi.useBuildings,
+        onProgress: (pct, stage) => {
+          if (mi.runToken !== token) return;
+          mi.progress = pct;
+          mi.stage = stage;
+          const fill = document.querySelector(".mini-icm-progress-fill");
+          const txt = document.querySelector(".mini-icm-progress-txt");
+          const runBtn = document.querySelector("#icmRunBtn");
+          const t = I18N[state.lang];
+          if (fill) fill.style.width = `${pct}%`;
+          if (runBtn) runBtn.textContent = `${t.miniIcmRunningBtn} ${pct}%`;
+          if (txt) {
+            const st =
+              stage === "trace" ? t.miniIcmStageTrace : stage === "dem" ? t.miniIcmStageDem : t.miniIcmStageSolve;
+            txt.textContent = `${st} (${pct}%)`;
+          }
+        }
+      });
+      if (mi.runToken !== token) return;
+      mi.status = "ready";
+      mi.progress = 100;
+      mi.pinKey = pinKey;
+      mi.result = res;
+      mi.viewMode = "peak";
+      mi.frameIdx = Math.min(5, Math.max(0, res.sim.frames.length - 1));
+      ensureMiniIcmLayers();
+      refreshActiveInspector();
+    } catch (err) {
+      if (mi.runToken !== token) return;
+      mi.status = "error";
+      mi.errorMsg =
+        err?.message === "OCEAN_CELL"
+          ? I18N[state.lang].miniIcmOceanHint
+          : err?.message || "Simulation failed";
+      refreshActiveInspector();
+    }
+  });
+
+  body.querySelector("#icmPlayBtn")?.addEventListener("click", () => {
+    if (!mi.result) return;
+    if (mi.playing) {
+      stopMiniIcmPlayback();
+      refreshActiveInspector();
+      return;
+    }
+    mi.playing = true;
+    mi.layerMode = "depth";
+    mi.viewMode = "frame";
+    ensureMiniIcmLayers();
+    refreshActiveInspector();
+    mi.playTimer = setInterval(() => {
+      if (!mi.result || !mi.playing) {
+        stopMiniIcmPlayback();
+        return;
+      }
+      mi.frameIdx = (mi.frameIdx + 1) % mi.result.sim.frames.length;
+      ensureMiniIcmLayers();
+      const slider = document.querySelector("#icmFrameSlider");
+      const peakBtn = document.querySelector("#icmPeakBtn");
+      if (slider) slider.value = String(mi.frameIdx);
+      if (peakBtn && mi.result.sim.timesMin[mi.frameIdx]) {
+        peakBtn.textContent = `${mi.result.sim.timesMin[mi.frameIdx]}m`;
+      }
+    }, 450);
+  });
+
+  body.querySelector("#icmFrameSlider")?.addEventListener("input", (e) => {
+    if (!mi.result) return;
+    stopMiniIcmPlayback();
+    mi.layerMode = "depth";
+    mi.viewMode = "frame";
+    mi.frameIdx = Number(e.target.value);
+    ensureMiniIcmLayers();
+    refreshActiveInspector();
+  });
+
+  body.querySelector("#icmPeakBtn")?.addEventListener("click", () => {
+    if (!mi.result) return;
+    stopMiniIcmPlayback();
+    mi.viewMode = "peak";
+    ensureMiniIcmLayers();
+    refreshActiveInspector();
+  });
 }
 
 function refreshActiveInspector() {
@@ -1969,6 +2546,8 @@ function renderCustomInspector(pin) {
 
     ${buildRainImpactCardHtml(pin.lat, pin.lng, sample)}
 
+    ${buildMiniIcmCardHtml(pin.lat, pin.lng, Boolean(sample?.isOcean))}
+
     ${buildClimateTimelineHtml(pin.lat, pin.lng)}
 
     <div class="info-card">
@@ -2038,6 +2617,7 @@ function renderCustomInspector(pin) {
     });
   });
   bindInspectorCta(body);
+  bindMiniIcmCardEvents(body, pin.lat, pin.lng, sample?.waterLevelMpd || 0);
 
   drawer.classList.remove("hidden");
   document.body.classList.add("inspector-open");
@@ -2239,6 +2819,8 @@ function renderInspector(loc) {
 
     ${buildRainImpactCardHtml(loc.lat, loc.lng, sample)}
 
+    ${buildMiniIcmCardHtml(loc.lat, loc.lng, Boolean(sample?.isOcean))}
+
     ${buildClimateTimelineHtml(loc.lat, loc.lng)}
 
     ${
@@ -2301,6 +2883,7 @@ function renderInspector(loc) {
   `;
 
   bindInspectorCta(body);
+  bindMiniIcmCardEvents(body, loc.lat, loc.lng, sample?.waterLevelMpd || 0);
   drawer.classList.remove("hidden");
   document.body.classList.add("inspector-open");
   document

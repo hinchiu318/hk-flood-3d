@@ -1,7 +1,7 @@
-import { I18N } from "./i18n.js?v=20";
-import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=20";
-import { HKLidarEngine, TIDE_GAUGE_KEYS } from "./lidar.js?v=20";
-import { searchHKAddress } from "./hk_search.js?v=20";
+import { I18N } from "./i18n.js?v=21";
+import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=21";
+import { HKLidarEngine, TIDE_GAUGE_KEYS } from "./lidar.js?v=21";
+import { searchHKAddress } from "./hk_search.js?v=21";
 
 const STYLES = {
   dark: "https://tiles.openfreemap.org/styles/dark",
@@ -1206,17 +1206,20 @@ const STORMWATER_LAYER_IDS = ["stormwater-culverts", "stormwater-pipes", "stormw
 let stormwaterDataPromise = null;
 let stormwaterGeo = null; // { pipes, culverts, manholes }
 let stormwaterStatus = "idle"; // idle | loading | ready | error
-let stormwaterStyleWaitBound = false;
-let stormwaterStyleWaitTimer = null;
+let stormwaterStyleLoaded = false;
 
-function linesToGeoJSON(lines, kinds) {
+function linesToGeoJSON(lines, kinds, includeKind) {
   const features = [];
   for (const flat of lines) {
-    if (!kinds.includes(flat[0])) continue;
+    if (!Array.isArray(flat) || !kinds.includes(flat[0])) continue;
     const coords = [];
     for (let i = 1; i + 1 < flat.length; i += 2) coords.push([flat[i], flat[i + 1]]);
     if (coords.length >= 2) {
-      features.push({ type: "Feature", properties: { kind: flat[0] }, geometry: { type: "LineString", coordinates: coords } });
+      features.push({
+        type: "Feature",
+        properties: includeKind ? { kind: flat[0] } : {},
+        geometry: { type: "LineString", coordinates: coords }
+      });
     }
   }
   return { type: "FeatureCollection", features };
@@ -1240,24 +1243,15 @@ function loadStormwaterData() {
         return res.json();
       })
       .then((d) => {
-        stormwaterStatus = "ready";
-        return d;
-      })
-      .catch((err) => {
-        console.warn("Stormwater pipe overlay failed to load:", err);
-        stormwaterStatus = "error";
-        stormwaterDataPromise = null; // allow retry when toggled again
-        updateStormwaterStatus();
-        return null;
-      })
-      .then((d) => {
-        if (!d) return;
-        const lines = Array.isArray(d.lines) ? d.lines : [];
+        if (!d || !Array.isArray(d.lines)) {
+          throw new Error("stormwater data malformed");
+        }
         stormwaterGeo = {
-          pipes: linesToGeoJSON(lines, [0, 1]),
-          culverts: linesToGeoJSON(lines, [2]),
+          pipes: linesToGeoJSON(d.lines, [0, 1], true),
+          culverts: linesToGeoJSON(d.lines, [2], false),
           manholes: manholesToGeoJSON(Array.isArray(d.manholes) ? d.manholes : [])
         };
+        stormwaterStatus = "ready";
         try {
           ensureStormwaterLayers();
         } catch (err) {
@@ -1265,50 +1259,26 @@ function loadStormwaterData() {
         }
         updateStormwaterStatus();
         return stormwaterGeo;
+      })
+      .catch((err) => {
+        console.warn("Stormwater pipe overlay failed to load:", err);
+        stormwaterGeo = null;
+        stormwaterStatus = "error";
+        stormwaterDataPromise = null; // allow retry when toggled again
+        updateStormwaterStatus();
+        return null;
       });
   }
   return stormwaterDataPromise;
 }
 
-// map.isStyleLoaded() also waits for every source/tile, and can stay false while the
-// LiDAR terrain keeps streaming; the style itself is ready once style.load has fired.
-let stormwaterStyleLoaded = false;
-function isStormwaterStyleReady() {
-  if (!map) return false;
-  if (stormwaterStyleLoaded) return true;
-  try {
-    return Boolean(map.isStyleLoaded() || (map.getStyle() && map.getStyle().layers));
-  } catch (_) {
-    return false;
-  }
-}
-
 function ensureStormwaterLayers() {
   if (!map || !state.layers.stormPipes) return;
-  // Called from the layer toggle too: the basemap style may still be loading
-  if (!isStormwaterStyleReady() && !map.getSource("stormwater-pipes-src")) {
-    if (!stormwaterStyleWaitBound) {
-      stormwaterStyleWaitBound = true;
-      // "idle" may never fire (e.g. terrain tiles still streaming), so also poll
-      const retry = () => {
-        if (!stormwaterStyleWaitBound) return;
-        if (isStormwaterStyleReady() || map.getSource("stormwater-pipes-src")) {
-          stormwaterStyleWaitBound = false;
-          clearInterval(stormwaterStyleWaitTimer);
-          stormwaterStyleWaitTimer = null;
-          ensureStormwaterLayers();
-        }
-      };
-      stormwaterStyleWaitTimer = setInterval(retry, 400);
-      map.once("idle", retry);
-    }
-    if (!stormwaterGeo) loadStormwaterData();
-    return;
-  }
   if (!stormwaterGeo) {
     loadStormwaterData();
     return;
   }
+  if (!stormwaterStyleLoaded) return;
   if (!map.getSource("stormwater-pipes-src")) {
     map.addSource("stormwater-pipes-src", { type: "geojson", data: stormwaterGeo.pipes });
     map.addSource("stormwater-culverts-src", { type: "geojson", data: stormwaterGeo.culverts });
@@ -1340,7 +1310,12 @@ function ensureStormwaterLayers() {
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": dark ? "#38bdf8" : "#0369a1",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.7, 15, 1.6, 17.5, 3.4],
+        "line-width": [
+          "interpolate", ["linear"], ["zoom"],
+          13, ["case", ["==", ["get", "kind"], 1], 1.1, 0.7],
+          15, ["case", ["==", ["get", "kind"], 1], 2.4, 1.6],
+          17.5, ["case", ["==", ["get", "kind"], 1], 4.6, 3.4]
+        ],
         "line-opacity": 0.9
       }
     }, beforeId);
@@ -1401,6 +1376,25 @@ function applyBuildingsToggle() {
     "visibility",
     state.layers.buildings ? "visible" : "none"
   );
+}
+
+function setBuildingsLayer(enabled) {
+  state.layers.buildings = Boolean(enabled);
+  const chk = document.getElementById("chkBuildings");
+  if (chk) chk.checked = state.layers.buildings;
+  applyBuildingsToggle();
+}
+
+function setStormPipesLayer(enabled) {
+  state.layers.stormPipes = Boolean(enabled);
+  const chk = document.getElementById("chkStormPipes");
+  if (chk) chk.checked = state.layers.stormPipes;
+  if (state.layers.stormPipes) {
+    ensureStormwaterLayers();
+  } else {
+    applyStormwaterVisibility();
+  }
+  updateStormwaterStatus();
 }
 
 // --- Selection, Custom Pin, Fly-To & Preparedness Inspector ---
@@ -2753,17 +2747,18 @@ function bindUI() {
     applyTerrainToggle();
   });
   document.getElementById("chkBuildings").addEventListener("change", (e) => {
-    state.layers.buildings = e.target.checked;
-    applyBuildingsToggle();
+    const enabled = e.target.checked;
+    if (enabled && state.layers.stormPipes) {
+      setStormPipesLayer(false);
+    }
+    setBuildingsLayer(enabled);
   });
   document.getElementById("chkStormPipes").addEventListener("change", (e) => {
-    state.layers.stormPipes = e.target.checked;
-    if (state.layers.stormPipes) {
-      ensureStormwaterLayers();
-    } else {
-      applyStormwaterVisibility();
+    const enabled = e.target.checked;
+    if (enabled && state.layers.buildings) {
+      setBuildingsLayer(false);
     }
-    updateStormwaterStatus();
+    setStormPipesLayer(enabled);
   });
 
   // Donate Modal

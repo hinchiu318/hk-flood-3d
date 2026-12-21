@@ -1,0 +1,20 @@
+{
+  "_readme": "Edit author, contact email/form URL, and GoatCounter site code here. Leave goatcounter_code empty to disable external analytics script injection.",
+  "last_updated": "2026-12-21",
+  "site_url": "",
+  "author": {
+    "name_tc": "Hin（水浸／氣候風險工程師）",
+    "name_en": "Hin (Flood & Climate Risk Engineer)",
+    "credentials_tc": "專注香港極端暴雨、風暴潮與氣候調適評估｜獨立公益專案開發者",
+    "credentials_en": "Focusing on HK extreme rainfall, storm surge & climate adaptation · Independent civic tool",
+    "bio_tc": "本站由香港水浸及氣候風險領域工程師 Hin 獨立建立，致力以清晰 3D 地形與公開數據協助市民、屋苑管理、學校及機構了解極端天氣水浸風險，並歡迎講座、工作坊、傳媒訪問及初步顧問查詢。",
+    "bio_en": "Built independently by Hin, a Hong Kong flood & climate risk engineer, to make terrain-based flood risk understandable for residents, property managers, schools, and organisations. Available for talks, workshops, media commentary, and preliminary advisory inquiries.",
+    "email": "",
+    "inquiry_form_url": "",
+    "inquiry_subject_tc": "[香港水浸風險圖] 講座／工作坊／顧問查詢",
+    "inquiry_subject_en": "[HK Flood Risk Map] Talk / Workshop / Advisory Inquiry"
+  },
+  "analytics": {
+    "goatcounter_code": ""
+  }
+}

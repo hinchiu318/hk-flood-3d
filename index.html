@@ -23,7 +23,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" /></noscript>
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=20" />
+  <link rel="stylesheet" href="./css/styles.css?v=22" />
 </head>
 <body class="theme-dark">
   <!-- Zero-Delay Startup Loading Screen -->
@@ -83,8 +83,9 @@
           <path d="M3 3v5h5" />
         </svg>
       </button>
+      <button id="inquiryBtn" class="btn inquiry-btn" type="button" title="講座 / 工作坊 / 顧問查詢">✉ <span id="inquiryBtnLabel">講座 / 查詢</span></button>
       <button id="donateBtn" class="btn donate-btn hidden" type="button" title="自願打賞 / Voluntary Tip">♥ <span id="donateBtnLabel">打賞</span></button>
-      <button id="guideBtn" class="btn btn-primary" type="button">防災指南 &amp; 資料來源</button>
+      <button id="guideBtn" class="btn btn-primary" type="button">模型與免責</button>
     </div>
   </header>
 
@@ -219,6 +220,13 @@
         </label>
         <label class="layer-toggle">
           <span class="layer-toggle-left">
+            <span class="dot-tag dot-historical"></span>
+            <span id="lblLayerHistorical">歷史重大水浸實錄 (2017–2023)</span>
+          </span>
+          <input id="chkHistorical" type="checkbox" checked />
+        </label>
+        <label class="layer-toggle">
+          <span class="layer-toggle-left">
             <span class="dot-tag dot-rain"></span>
             <span id="lblLayerRainfall">實時分區雨量柱 (18區)</span>
           </span>
@@ -261,8 +269,11 @@
 
     <div id="inspectorBody" class="inspector-body"></div>
 
-    <div class="inspector-footer">
-      <button id="shareLocBtn" class="btn btn-primary" type="button">複製此地點分享連結</button>
+    <div class="inspector-footer inspector-actions-grid">
+      <button id="saveCardBtn" class="btn btn-primary" type="button">🖼 <span id="saveCardLabel">結果卡 PNG</span></button>
+      <button id="shareWaBtn" class="btn btn-whatsapp" type="button">💬 <span id="shareWaLabel">WhatsApp</span></button>
+      <button id="shareLocBtn" class="btn" type="button">🔗 <span id="shareLocLabel">複製連結</span></button>
+      <button id="printPdfBtn" class="btn" type="button">📄 <span id="printPdfLabel">PDF 報告</span></button>
     </div>
   </aside>
 
@@ -304,6 +315,20 @@
     </div>
   </div>
 
+  <!-- Author & Inquiry Modal (Talks / Workshops / Advisory) -->
+  <div id="inquiryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="inquiryModalTitle">
+    <div class="modal-card inquiry-card">
+      <div class="modal-header">
+        <h2 id="inquiryModalTitle">關於作者・講座／工作坊／顧問查詢</h2>
+        <button id="closeInquiryBtn" class="btn btn-icon-only" type="button">✕</button>
+      </div>
+      <div id="inquiryContent"></div>
+    </div>
+  </div>
+
+  <!-- Printable One-Page A4 Site Report (shown ONLY on @media print) -->
+  <section id="printReport" class="print-report" aria-hidden="true"></section>
+
   <!-- About & Emergency Guide Modal -->
   <div id="guideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-card">
@@ -316,6 +341,6 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script type="module" src="./js/app.js?v=20"></script>
+  <script type="module" src="./js/app.js?v=22"></script>
 </body>
 </html>

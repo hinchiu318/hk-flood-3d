@@ -1,7 +1,9 @@
-import { I18N } from "./i18n.js?v=20";
-import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=20";
-import { HKLidarEngine, TIDE_GAUGE_KEYS } from "./lidar.js?v=20";
-import { searchHKAddress } from "./hk_search.js?v=20";
+import { I18N } from "./i18n.js?v=22";
+import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=22";
+import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=22";
+import { searchHKAddress, searchLocalHKPlaces } from "./hk_search.js?v=22";
+import { initAnalytics, trackEvent } from "./analytics.js?v=22";
+import { downloadShareCard } from "./share_card.js?v=22";
 
 const STYLES = {
   dark: "https://tiles.openfreemap.org/styles/dark",
@@ -35,6 +37,8 @@ const state = {
   districts: [],
   hko: null,
   hkoTides: null,
+  siteConfig: null,
+  activeReportContext: null,
   layers: {
     lidarFlood: true,
     pluvial: true,
@@ -42,6 +46,7 @@ const state = {
     works: true,
     blockage: true,
     urban: true,
+    historical: true,
     rainfall: true,
     terrain: true,
     buildings: true,
@@ -54,6 +59,10 @@ const state = {
 };
 
 const lidar = new HKLidarEngine();
+const demPack = new TilePackArchive(
+  "./data/lidar_tiles.pack",
+  "./data/lidar_tiles.idx.json"
+);
 let map = null;
 let hoverPopup = null;
 let customMarker = null;
@@ -237,12 +246,14 @@ function getScenarioSummaryText() {
 // --- Data Loading ---
 
 async function loadAllData() {
-  const [dsdCoastalRes, dsdWorksRes, dsdBlockageRes, urbanRes, climateRes] = await Promise.all([
+  const [dsdCoastalRes, dsdWorksRes, dsdBlockageRes, urbanRes, climateRes, siteCfgRes, histRes] = await Promise.all([
     fetch("./data/dsd_coastal_areas.geojson"),
     fetch("./data/dsd_works.json"),
     fetch("./data/dsd_blockage.json"),
     fetch("./data/urban_flood_hotspots.json"),
     fetch("./data/climate_projections.json"),
+    fetch("./data/site_config.json", { cache: "no-cache" }).catch(() => null),
+    fetch("./data/historical_events.json").catch(() => null),
     lidar.load()
   ]);
 
@@ -255,6 +266,11 @@ async function loadAllData() {
   const dsdBlockageJson = await dsdBlockageRes.json();
   const urbanJson = await urbanRes.json();
   state.climateData = await climateRes.json();
+  if (siteCfgRes && siteCfgRes.ok) {
+    state.siteConfig = await siteCfgRes.json();
+    initAnalytics(state.siteConfig?.analytics?.goatcounter_code || "");
+  }
+  const histJson = histRes && histRes.ok ? await histRes.json() : { events: [] };
   state.districts = urbanJson.districts || [];
   state.dsdMeta.blockagePdfEn = dsdBlockageJson.pdf_en || "";
   state.dsdMeta.blockagePdfTc = dsdBlockageJson.pdf_tc || "";
@@ -355,11 +371,35 @@ async function loadAllData() {
     url_tc: ""
   }));
 
+  const historicalLocations = (histJson.events || []).map((ev) => ({
+    id: ev.id,
+    category: "historical",
+    event_group: ev.event_group,
+    event_date: ev.date,
+    record_tc: ev.record_tc,
+    record_en: ev.record_en,
+    summary_tc: ev.summary_tc,
+    summary_en: ev.summary_en,
+    source_tc: ev.source_tc,
+    source_en: ev.source_en,
+    name_en: ev.name_en,
+    name_tc: ev.name_tc,
+    district_en: ev.district_en,
+    district_tc: ev.district_tc,
+    hko_district: ev.hko_district,
+    lat: Number(ev.lat),
+    lng: Number(ev.lng),
+    radius_m: 180,
+    url_en: "",
+    url_tc: ""
+  }));
+
   state.locations = [
     ...coastalLocations,
     ...worksLocations,
     ...blockageLocations,
-    ...urbanLocations
+    ...urbanLocations,
+    ...historicalLocations
   ];
 }
 
@@ -371,12 +411,14 @@ function buildFloodGeoJSON() {
   const beaconFeatures = [];
   const labelFeatures = [];
   const blockageFeatures = [];
+  const historicalFeatures = [];
 
   for (const loc of state.locations) {
     if (loc.category === "coastal" && !state.layers.coastal) continue;
     if (loc.category === "works" && !state.layers.works) continue;
     if (loc.category === "blockage" && !state.layers.blockage) continue;
     if (loc.category === "urban" && !state.layers.urban) continue;
+    if (loc.category === "historical" && !state.layers.historical) continue;
 
     const rainMm = rainMap[loc.hko_district]?.max || 0;
     const activeLevels = getActiveWaterLevels();
@@ -406,6 +448,23 @@ function buildFloodGeoJSON() {
       if (!isSelected) continue;
     }
 
+    // Historical Flood Records (2017-2023) use crisp emerald-teal ring markers
+    if (loc.category === "historical") {
+      historicalFeatures.push({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [loc.lng, loc.lat] },
+        properties: {
+          id: loc.id,
+          category: "historical",
+          name: state.lang === "tc" ? loc.name_tc : loc.name_en,
+          shortName: getShortName(loc, state.lang),
+          isSelected: isSelected ? 1 : 0,
+          elevStr
+        }
+      });
+      if (!isSelected) continue;
+    }
+
     let zoneColor = "#06b6d4";
     let beaconColor = "#38bdf8";
     if (loc.category === "works") {
@@ -417,6 +476,9 @@ function buildFloodGeoJSON() {
     } else if (loc.category === "urban") {
       zoneColor = "#e11d48";
       beaconColor = "#fb7185";
+    } else if (loc.category === "historical") {
+      zoneColor = "#059669";
+      beaconColor = "#34d399";
     }
 
     if (isFloodedNow && (sample?.waterLevelMpd || 0) >= 3.4 && loc.category === "coastal") {
@@ -466,7 +528,8 @@ function buildFloodGeoJSON() {
     zones: { type: "FeatureCollection", features: zoneFeatures },
     beacons: { type: "FeatureCollection", features: beaconFeatures },
     labels: { type: "FeatureCollection", features: labelFeatures },
-    blockage: { type: "FeatureCollection", features: blockageFeatures }
+    blockage: { type: "FeatureCollection", features: blockageFeatures },
+    historical: { type: "FeatureCollection", features: historicalFeatures }
   };
 }
 
@@ -566,6 +629,13 @@ function initMap() {
       );
       return { data: buf };
     });
+    maplibregl.addProtocol("hkdem", async (params) => {
+      const m = params.url.match(/^hkdem:\/\/(\d+)\/(\d+)\/(\d+)$/);
+      if (!m) throw new Error("Bad hkdem url");
+      const buf = await demPack.getTileBuffer(`${m[1]}/${m[2]}/${m[3]}`);
+      if (!buf) throw new Error("DEM tile not found");
+      return { data: buf };
+    });
   }
 
   map = new maplibregl.Map({
@@ -616,6 +686,7 @@ function initMap() {
   map.on("click", (e) => {
     const queryLayers = [
       "flood-beacons-3d",
+      "historical-points",
       "blockage-points",
       "flood-zones-3d",
       "flood-labels",
@@ -644,6 +715,7 @@ function initMap() {
     // 2. Beacon & Blockage point hover popup
     const queryLayers = [
       "flood-beacons-3d",
+      "historical-points",
       "blockage-points",
       "flood-zones-3d"
     ].filter((id) => Boolean(map.getLayer(id)));
@@ -660,6 +732,8 @@ function initMap() {
           ? t.legendWorks
           : p.category === "blockage"
           ? t.legendBlockage
+          : p.category === "historical"
+          ? t.legendHistorical
           : t.legendUrban;
       hoverPopup
         .setLngLat(e.lngLat)
@@ -719,13 +793,11 @@ function updateCursorTelemetry(lat, lng) {
 async function setup3DScene() {
   lastFloodTileUrl = "";
   lastPluvialTileUrl = "";
-  // 1. Official Hong Kong LandsD 5m LiDAR Terrarium 3D DEM Tiles
-  // IMPORTANT: append raw "{z}/{x}/{y}.png" AFTER new URL() so braces are NOT percent-encoded!
+  // 1. Official Hong Kong LandsD 5m LiDAR Terrarium 3D DEM Tiles (packed in data/lidar_tiles.pack)
   if (!map.getSource("hk-lidar-terrain")) {
-    const tileBase = new URL("./data/lidar_tiles/", window.location.href).href;
     map.addSource("hk-lidar-terrain", {
       type: "raster-dem",
-      tiles: [`${tileBase}{z}/{x}/{y}.png`],
+      tiles: ["hkdem://{z}/{x}/{y}"],
       tileSize: 256,
       encoding: "terrarium",
       minzoom: 10,
@@ -917,6 +989,7 @@ async function setup3DScene() {
   map.addSource("flood-beacons-src", { type: "geojson", data: geo.beacons });
   map.addSource("flood-labels-src", { type: "geojson", data: geo.labels });
   map.addSource("blockage-pts-src", { type: "geojson", data: geo.blockage });
+  map.addSource("historical-pts-src", { type: "geojson", data: geo.historical });
   map.addSource("rainfall-3d-src", { type: "geojson", data: rainGeo });
 
   map.addLayer({
@@ -1000,6 +1073,32 @@ async function setup3DScene() {
         1.1
       ],
       "circle-stroke-color": state.theme === "dark" ? "#0f172a" : "#ffffff"
+    }
+  });
+
+  // Historical Major Flood Event Records (2017-2023) — Distinct Emerald-Teal Markers
+  map.addLayer({
+    id: "historical-points",
+    type: "circle",
+    source: "historical-pts-src",
+    paint: {
+      "circle-radius": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        10, 6,
+        13, 8.5,
+        15, 11
+      ],
+      "circle-color": [
+        "case",
+        ["==", ["get", "isSelected"], 1],
+        "#ffffff",
+        "#10b981"
+      ],
+      "circle-opacity": 0.94,
+      "circle-stroke-width": 2.2,
+      "circle-stroke-color": state.theme === "dark" ? "#ecfdf5" : "#064e3b"
     }
   });
 
@@ -1176,6 +1275,7 @@ function refreshMapData() {
   map.getSource("flood-beacons-src").setData(geo.beacons);
   map.getSource("flood-labels-src").setData(geo.labels);
   map.getSource("blockage-pts-src")?.setData(geo.blockage);
+  map.getSource("historical-pts-src")?.setData(geo.historical);
   map.getSource("rainfall-3d-src").setData(buildRainfallGeoJSON());
 }
 
@@ -1565,6 +1665,212 @@ function inspectCustomPoint(lat, lng, placeInfo = null, shouldFly = false) {
   }
 }
 
+function buildReportContext({ name, district, lat, lng, sample, rainMm, pluv, nearestSites = [], historicalEvent = null }) {
+  const t = I18N[state.lang];
+  const gaugeCode = sample ? state.climateData?.gauges?.[sample.gaugeKey]?.code || sample.gaugeKey.toUpperCase() : "--";
+  const elevText = sample && !sample.isOcean ? `${sample.elevMpd >= 0 ? "+" : ""}${sample.elevMpd.toFixed(1)} mPD` : t.cursorOcean;
+  const localTideText = sample && sample.waterLevelMpd > 0.1 ? `+${sample.waterLevelMpd.toFixed(2)} mPD` : "--";
+  const rainText = rainMm > 0 ? `${Math.round(rainMm)} mm/hr` : "0 mm/hr";
+
+  let riskBadgeText = t.timelineSafe;
+  let riskColor = "#34d399";
+  let riskBg = "rgba(16, 185, 129, 0.16)";
+  let riskDesc = sample && sample.waterLevelMpd > 0.1 ? t.lidarDry(sample.waterLevelMpd) : t.lidarOff;
+
+  if (pluv?.isCompound) {
+    riskBadgeText = state.lang === "tc" ? "複合水浸高風險（高潮頂托＋暴雨）" : "Compound Flood Risk (Surge + Rain)";
+    riskColor = "#e879f9";
+    riskBg = "rgba(217, 70, 239, 0.18)";
+    riskDesc = t.compoundAlert;
+  } else if (sample?.isFlooded) {
+    riskBadgeText = t.lidarFlooded(sample.depthM);
+    riskColor = "#fb7185";
+    riskBg = "rgba(244, 63, 94, 0.18)";
+    riskDesc = `${gaugeCode} ${localTideText}`;
+  } else if (pluv && pluv.severity >= 2) {
+    riskBadgeText = state.lang === "tc" ? "暴雨內澇高潛勢區" : "High Rain Ponding Susceptibility";
+    riskColor = "#fb923c";
+    riskBg = "rgba(249, 115, 22, 0.18)";
+    riskDesc = t.pluvialLevels[pluv.severity] || "";
+  }
+
+  const cd = state.climateData;
+  const { scenario, bound, returnPeriod, year: activeYear } = state.climate;
+  const timelineRows = (cd?.years || []).map((yr) => {
+    const levels =
+      yr === "present"
+        ? cd.present.levels[returnPeriod]
+        : cd.projections?.[yr]?.[scenario]?.[bound]?.levels?.[returnPeriod];
+    const s = levels ? lidar.sample(lat, lng, levels) : null;
+    const yrRain = getEffectiveRainMmHr(yr, scenario, returnPeriod);
+    const yrPluv = lidar.samplePluvial(lat, lng, yrRain, s);
+    let impactLabel = t.timelineSafe;
+    if (!s || s.isOcean) impactLabel = t.timelineOcean;
+    else if (s.isFlooded) impactLabel = t.timelineDepth(s.depthM);
+    else if (yrPluv.severity >= 2) impactLabel = t.depthRainChip;
+    return {
+      yearLabel: yr === "present" ? t.climateYearPresent : yr,
+      tideLabel: s ? `+${s.waterLevelMpd.toFixed(2)}m` : "--",
+      rainLabel: yrRain > 0 ? `${Math.round(yrRain)}mm` : "—",
+      impactLabel,
+      isFlooded: Boolean(s?.isFlooded),
+      isRainHigh: !s?.isFlooded && yrPluv.severity >= 2,
+      active: state.surgeMode === "climate" && yr === activeYear
+    };
+  });
+
+  const author = state.siteConfig?.author;
+  const authorName = author
+    ? state.lang === "tc"
+      ? author.name_tc
+      : author.name_en
+    : "Hin";
+
+  return {
+    lang: state.lang,
+    name,
+    district,
+    lat,
+    lng,
+    coordsText: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+    scenarioText: getScenarioSummaryText(),
+    elevText,
+    gaugeCode,
+    localTideText,
+    rainText,
+    riskBadgeText,
+    riskColor,
+    riskBg,
+    riskDesc,
+    timelineRows,
+    nearestSites,
+    historicalEvent,
+    authorName,
+    shareUrl: state.siteConfig?.site_url || window.location.href
+  };
+}
+
+function buildAuthorCtaHtml() {
+  const t = I18N[state.lang];
+  const a = state.siteConfig?.author;
+  const name = a ? (state.lang === "tc" ? a.name_tc : a.name_en) : "Hin";
+  return `
+    <div class="author-cta-card">
+      <div class="author-cta-name">${escapeHtml(name)}</div>
+      <div class="author-cta-desc">${escapeHtml(t.authorCtaTitle)}</div>
+      <button type="button" class="author-cta-btn" data-open-inquiry="1">${escapeHtml(t.authorCtaBtn)}</button>
+    </div>`;
+}
+
+function bindInspectorCta(body) {
+  body.querySelectorAll("[data-open-inquiry]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      trackEvent("inquiry", "inspector_cta");
+      openInquiryModal();
+    });
+  });
+}
+
+function populatePrintReport(ctx) {
+  const el = document.getElementById("printReport");
+  if (!el || !ctx) return;
+  const t = I18N[state.lang];
+  const today = new Date().toLocaleDateString(state.lang === "tc" ? "zh-HK" : "en-GB");
+
+  el.innerHTML = `
+    <div class="pr-header">
+      <div>
+        <div class="pr-brand">${escapeHtml(t.printReportTitle)}</div>
+        <div style="font-size:11px;color:#475569;margin-top:2px;">${escapeHtml(ctx.authorName)}</div>
+      </div>
+      <div class="pr-meta">
+        <div>${escapeHtml(t.printGeneratedAt)}: ${escapeHtml(today)}</div>
+        <div>${escapeHtml(t.printScenarioLabel)}: ${escapeHtml(ctx.scenarioText)}</div>
+      </div>
+    </div>
+
+    <div class="pr-title">${escapeHtml(ctx.name)}</div>
+    <div class="pr-sub">${escapeHtml(ctx.district)} · ${escapeHtml(t.fieldCoords)}: ${escapeHtml(ctx.coordsText)}</div>
+
+    <div class="pr-grid">
+      <div class="pr-stat">
+        <div class="pr-stat-lbl">${escapeHtml(t.fieldLidarElev)}</div>
+        <div class="pr-stat-val">${escapeHtml(ctx.elevText)}</div>
+      </div>
+      <div class="pr-stat">
+        <div class="pr-stat-lbl">${escapeHtml(ctx.gaugeCode)}</div>
+        <div class="pr-stat-val">${escapeHtml(ctx.localTideText)}</div>
+      </div>
+      <div class="pr-stat">
+        <div class="pr-stat-lbl">${escapeHtml(t.climateRainInc)}</div>
+        <div class="pr-stat-val">${escapeHtml(ctx.rainText)}</div>
+      </div>
+    </div>
+
+    <div class="pr-box">
+      <h3>${escapeHtml(t.fieldSurgeImpact)}</h3>
+      <div style="font-size:13.5px;font-weight:700;margin-bottom:3px;">${escapeHtml(ctx.riskBadgeText)}</div>
+      <div style="font-size:11.5px;color:#334155;">${escapeHtml(ctx.riskDesc)}</div>
+    </div>
+
+    ${
+      ctx.historicalEvent
+        ? `<div class="pr-box">
+            <h3>${escapeHtml(t.badgeHistorical)} (${escapeHtml(ctx.historicalEvent.event_date || "")})</h3>
+            <div style="font-size:11.5px;font-weight:700;margin-bottom:3px;">${escapeHtml(state.lang === "tc" ? ctx.historicalEvent.record_tc : ctx.historicalEvent.record_en)}</div>
+            <div style="font-size:11.5px;color:#334155;">${escapeHtml(state.lang === "tc" ? ctx.historicalEvent.summary_tc : ctx.historicalEvent.summary_en)}</div>
+          </div>`
+        : ""
+    }
+
+    <div class="pr-box">
+      <h3>${escapeHtml(t.timelineTableTitle)}</h3>
+      <table class="pr-table">
+        <thead>
+          <tr>
+            <th>${escapeHtml(t.timelineColYear)}</th>
+            <th>${escapeHtml(t.timelineColTide)}</th>
+            <th>${escapeHtml(t.timelineColRain)}</th>
+            <th>${escapeHtml(t.timelineColDepth)}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${ctx.timelineRows
+            .map(
+              (r) => `<tr>
+                <td>${escapeHtml(r.yearLabel)}</td>
+                <td>${escapeHtml(r.tideLabel)}</td>
+                <td>${escapeHtml(r.rainLabel)}</td>
+                <td style="font-weight:700;">${escapeHtml(r.impactLabel)}</td>
+              </tr>`
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </div>
+
+    ${
+      ctx.nearestSites.length
+        ? `<div class="pr-box">
+            <h3>${escapeHtml(t.printNearestTitle)}</h3>
+            <ul style="padding-left:18px;font-size:11.5px;color:#334155;">
+              ${ctx.nearestSites
+                .map(({ loc, distKm }) => `<li>${escapeHtml(state.lang === "tc" ? loc.name_tc : loc.name_en)} — ${escapeHtml(t.distText(distKm))}</li>`)
+                .join("")}
+            </ul>
+          </div>`
+        : ""
+    }
+
+    <div style="font-size:10.5px;color:#475569;margin-top:8px;">${escapeHtml(t.printMethodNote)}</div>
+    <div class="pr-disclaimer">${escapeHtml(t.rpeDisclaimerExact)}</div>
+    <div class="pr-footer">
+      <span>${escapeHtml(t.appTitle)} · ${escapeHtml(ctx.authorName)}</span>
+      <span>${escapeHtml(window.location.href)}</span>
+    </div>
+  `;
+}
+
 function renderCustomInspector(pin) {
   const t = I18N[state.lang];
   const drawer = document.getElementById("inspector");
@@ -1623,6 +1929,19 @@ function renderCustomInspector(pin) {
     }))
     .sort((a, b) => a.distKm - b.distKm)
     .slice(0, 3);
+
+  const activeRainMm = getActiveRainMmHr();
+  const pluvSample = lidar.samplePluvial(pin.lat, pin.lng, activeRainMm, sample);
+  state.activeReportContext = buildReportContext({
+    name: displayName,
+    district: state.lang === "tc" ? pin.sub_tc : pin.sub_en,
+    lat: pin.lat,
+    lng: pin.lng,
+    sample,
+    rainMm: activeRainMm,
+    pluv: pluvSample,
+    nearestSites
+  });
 
   const checklist = sample?.isFlooded ? t.coastalChecklist : t.urbanChecklist;
 
@@ -1706,6 +2025,8 @@ function renderCustomInspector(pin) {
       </div>
     </div>
 
+    ${buildAuthorCtaHtml()}
+
     <div style="font-size:11px;color:var(--text-muted);text-align:right;">
       ${escapeHtml(t.fieldCoords)}: ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}
     </div>
@@ -1716,6 +2037,7 @@ function renderCustomInspector(pin) {
       selectLocation(btn.dataset.jump, true);
     });
   });
+  bindInspectorCta(body);
 
   drawer.classList.remove("hidden");
   document.body.classList.add("inspector-open");
@@ -1764,6 +2086,7 @@ function renderInspector(loc) {
   const isCoastal = loc.category === "coastal";
   const isWorks = loc.category === "works";
   const isBlockage = loc.category === "blockage";
+  const isHistorical = loc.category === "historical";
   const drawer = document.getElementById("inspector");
   const badge = document.getElementById("inspBadge");
   const title = document.getElementById("inspTitle");
@@ -1777,6 +2100,8 @@ function renderInspector(loc) {
     ? t.badgeWorks
     : isBlockage
     ? t.badgeBlockage
+    : isHistorical
+    ? t.badgeHistorical
     : t.badgeUrban;
 
   title.textContent = state.lang === "tc" ? loc.name_tc : loc.name_en;
@@ -1815,12 +2140,38 @@ function renderInspector(loc) {
   const rainMap = state.hko?.rainfallByDistrict || {};
   const rainVal = rainMap[loc.hko_district]?.max ?? 0;
 
+  const activeRainMm = getActiveRainMmHr();
+  const pluvSample = lidar.samplePluvial(loc.lat, loc.lng, activeRainMm, sample);
+  const nearestSites = state.locations
+    .filter((other) => other.id !== loc.id)
+    .map((other) => ({
+      loc: other,
+      distKm: haversineKm(loc.lat, loc.lng, other.lat, other.lng)
+    }))
+    .sort((a, b) => a.distKm - b.distKm)
+    .slice(0, 3);
+  state.activeReportContext = buildReportContext({
+    name: state.lang === "tc" ? loc.name_tc : loc.name_en,
+    district,
+    lat: loc.lat,
+    lng: loc.lng,
+    sample,
+    rainMm: activeRainMm,
+    pluv: pluvSample,
+    nearestSites,
+    historicalEvent: isHistorical ? loc : null
+  });
+
   const triggerText = isCoastal
     ? t.defaultCoastalTrigger
     : isWorks
     ? t.defaultWorksTrigger
     : isBlockage
     ? t.defaultBlockageTrigger
+    : isHistorical
+    ? state.lang === "tc"
+      ? loc.summary_tc
+      : loc.summary_en
     : state.lang === "tc"
     ? loc.trigger_tc
     : loc.trigger_en;
@@ -1829,6 +2180,10 @@ function renderInspector(loc) {
     ? t.defaultWorksMeasures
     : isBlockage
     ? t.defaultBlockageMeasures
+    : isHistorical
+    ? state.lang === "tc"
+      ? loc.record_tc
+      : loc.record_en
     : state.lang === "tc"
     ? loc.measures_tc
     : loc.measures_en;
@@ -1841,6 +2196,8 @@ function renderInspector(loc) {
       ? t.defaultWorksRemark
       : isBlockage
       ? t.defaultBlockageRemark
+      : isHistorical
+      ? `${loc.event_date || ""} · ${state.lang === "tc" ? loc.source_tc : loc.source_en}`
       : "");
 
   const checklist = isCoastal
@@ -1891,19 +2248,19 @@ function renderInspector(loc) {
     }
 
     <div class="info-card">
-      <div class="info-label">${escapeHtml(t.fieldTrigger)}</div>
+      <div class="info-label">${escapeHtml(isHistorical ? t.fieldEventSummary : t.fieldTrigger)}</div>
       <div class="info-value">${escapeHtml(triggerText)}</div>
     </div>
 
     <div class="info-card">
-      <div class="info-label">${escapeHtml(t.fieldMeasures)}</div>
+      <div class="info-label">${escapeHtml(isHistorical ? t.fieldEventRecord : t.fieldMeasures)}</div>
       <div class="info-value" style="white-space:pre-line;">${escapeHtml(measuresText)}</div>
     </div>
 
     ${
       historyText
         ? `<div class="info-card">
-            <div class="info-label">${escapeHtml(t.fieldHistory)}</div>
+            <div class="info-label">${escapeHtml(isHistorical ? t.fieldEventSource : t.fieldHistory)}</div>
             <div class="info-value">${escapeHtml(historyText)}</div>
           </div>`
         : ""
@@ -1936,11 +2293,14 @@ function renderInspector(loc) {
       </div>
     </div>
 
+    ${buildAuthorCtaHtml()}
+
     <div style="font-size:11px;color:var(--text-muted);text-align:right;">
       ${escapeHtml(t.fieldCoords)}: ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}
     </div>
   `;
 
+  bindInspectorCta(body);
   drawer.classList.remove("hidden");
   document.body.classList.add("inspector-open");
   document
@@ -1996,6 +2356,7 @@ function applyTranslations() {
   setText("langBtn", state.lang === "tc" ? "EN" : "繁中");
   setText("themeBtn", state.theme === "dark" ? t.themeLight : t.themeDark);
   setText("guideBtn", t.guideBtn);
+  setText("inquiryBtnLabel", window.innerWidth <= 960 ? t.inquiryMobileBtn : t.inquiryBtn);
   setText("openAssumptionsBtn", t.assumptionsTrigger);
   setText("mobileToggleBtn", t.togglePanel);
   setText("nearMeLabel", t.nearMeBtn);
@@ -2016,6 +2377,7 @@ function applyTranslations() {
   setText("lblLayerWorks", t.layerWorks);
   setText("lblLayerBlockage", t.layerBlockage);
   setText("lblLayerUrban", t.layerUrban);
+  setText("lblLayerHistorical", t.layerHistorical);
   setText("lblLayerRainfall", t.layerRainfall);
   setText("lblLayerTerrain", t.layerTerrain);
   setText("lblLayerBuildings", t.layerBuildings);
@@ -2027,7 +2389,10 @@ function applyTranslations() {
   setText("depthRainChipText", t.depthRainChip);
   setText("mobNearLabel", t.mobileNearBtn);
   setText("mobCtrlLabel", t.mobileControlsBtn);
-  setText("shareLocBtn", t.shareBtn);
+  setText("saveCardLabel", t.shareCardBtn);
+  setText("shareWaLabel", t.shareWaBtn);
+  setText("shareLocLabel", t.shareBtn);
+  setText("printPdfLabel", t.printPdfBtn);
   setText("listCountBadge", t.listCount(state.locations.length));
   document.getElementById("searchInput").placeholder = t.searchPlaceholder;
   document.getElementById("resetCamBtn").title = t.resetCam;
@@ -2036,6 +2401,7 @@ function applyTranslations() {
   renderQuickFlies();
   renderStatusBanner();
   renderGuideModal();
+  renderInquiryModal();
   renderDonate();
   refreshMapData();
   refreshActiveInspector();
@@ -2095,7 +2461,8 @@ function renderSurgeControls() {
         .map((ssp) => {
           const active = state.climate.scenario === ssp;
           const cls = active ? (ssp === "SSP5-8.5" ? "active ssp-high" : "active") : "";
-          return `<button type="button" class="clim-chip ${cls}" data-ssp="${ssp}" ${isPresent ? "disabled" : ""}>${ssp}</button>`;
+          const subTxt = t.sspSub?.[ssp] || "";
+          return `<button type="button" class="clim-chip ssp-chip ${cls}" data-ssp="${ssp}" ${isPresent ? "disabled" : ""}><span>${ssp}</span>${subTxt ? `<span class="ssp-chip-sub">${escapeHtml(subTxt)}</span>` : ""}</button>`;
         })
         .join("");
       sspRow.querySelectorAll("button").forEach((btn) => {
@@ -2286,6 +2653,9 @@ function applyClimateChange() {
   refreshMapData();
   updateUrlHash();
   refreshActiveInspector();
+  if (map) {
+    trackEvent("scenario", getScenarioSummaryText());
+  }
 }
 
 function setSurgeLevel(mpd, immediate = false) {
@@ -2349,9 +2719,28 @@ function renderQuickFlies() {
 function renderGuideModal() {
   const t = I18N[state.lang];
   setText("modalTitle", t.modalTitle);
+  const lastUpdated = state.siteConfig?.last_updated || "2026-12-21";
   const el = document.getElementById("modalContent");
   el.innerHTML = `
-    <p style="font-size:13.5px;line-height:1.65;color:var(--text-primary);">${escapeHtml(t.modalIntro)}</p>
+    <div class="modal-meta-row">
+      <span>${escapeHtml(t.lastUpdatedLabel(lastUpdated))}</span>
+      <button type="button" class="play-timeline-btn" style="border-radius:999px;padding:3px 10px;border:1px solid var(--border-strong);background:var(--accent-coastal-bg);color:var(--accent-coastal);font-size:11px;font-weight:700;cursor:pointer;" data-guide-inquiry="1">${escapeHtml(t.inquiryBtn)}</button>
+    </div>
+
+    <div class="rpe-disclaimer-box">${escapeHtml(t.rpeDisclaimerExact)}</div>
+
+    <p style="font-size:13px;line-height:1.62;color:var(--text-secondary);margin-top:10px;">${escapeHtml(t.modalIntro)}</p>
+
+    <div class="can-cannot-grid">
+      <div class="can-card">
+        <h4>✓ ${escapeHtml(t.modalCanTitle)}</h4>
+        <ul>${t.modalCanList.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
+      </div>
+      <div class="cannot-card">
+        <h4>✕ ${escapeHtml(t.modalCannotTitle)}</h4>
+        <ul>${t.modalCannotList.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
+      </div>
+    </div>
 
     <div class="modal-assumptions-box">
       <h3>${escapeHtml(t.modalAssumptionsTitle)}</h3>
@@ -2384,6 +2773,119 @@ function renderGuideModal() {
 
     <div class="disclaimer-box">${escapeHtml(t.modalDisclaimer)}</div>
   `;
+
+  el.querySelector("[data-guide-inquiry]")?.addEventListener("click", () => {
+    document.getElementById("guideModal").classList.add("hidden");
+    trackEvent("inquiry", "method_modal");
+    openInquiryModal();
+  });
+}
+
+function openInquiryModal() {
+  renderInquiryModal();
+  document.getElementById("inquiryModal")?.classList.remove("hidden");
+}
+
+function renderInquiryModal() {
+  const t = I18N[state.lang];
+  setText("inquiryModalTitle", t.inquiryModalTitle);
+  const el = document.getElementById("inquiryContent");
+  if (!el) return;
+
+  const a = state.siteConfig?.author || {};
+  const authorName = (state.lang === "tc" ? a.name_tc : a.name_en) || "Hin";
+  const authorCred = (state.lang === "tc" ? a.credentials_tc : a.credentials_en) || "";
+  const authorBio = (state.lang === "tc" ? a.bio_tc : a.bio_en) || "";
+  const email = (a.email || "").trim();
+  const formUrl = (a.inquiry_form_url || "").trim();
+
+  el.innerHTML = `
+    <div class="inquiry-author-box">
+      <div class="inquiry-author-name">${escapeHtml(authorName)}</div>
+      ${authorCred ? `<div class="inquiry-author-cred">${escapeHtml(authorCred)}</div>` : ""}
+      ${authorBio ? `<p class="inquiry-author-bio">${escapeHtml(authorBio)}</p>` : ""}
+    </div>
+
+    <form id="inquiryForm" class="inquiry-form">
+      <div class="inquiry-field">
+        <label for="inqType">${escapeHtml(t.inquiryTypeLabel)}</label>
+        <select id="inqType">
+          ${t.inquiryTypes.map((opt) => `<option value="${escapeHtml(opt.id)}">${escapeHtml(opt.label)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="inquiry-field">
+        <label for="inqName">${escapeHtml(t.inquiryNameLabel)}</label>
+        <input id="inqName" type="text" placeholder="${escapeHtml(t.inquiryNamePh)}" />
+      </div>
+      <div class="inquiry-field">
+        <label for="inqMsg">${escapeHtml(t.inquiryMsgLabel)}</label>
+        <textarea id="inqMsg" placeholder="${escapeHtml(t.inquiryMsgPh)}"></textarea>
+      </div>
+      <div id="inqFeedback" class="inquiry-feedback hidden"></div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">${escapeHtml(t.inquirySubmitBtn)}</button>
+      ${
+        email || formUrl
+          ? `<div class="inquiry-ext-links">
+              ${email ? `<a class="btn" href="mailto:${encodeURIComponent(email)}">${escapeHtml(t.inquiryDirectEmailBtn)}</a>` : ""}
+              ${formUrl ? `<a class="btn" href="${escapeHtml(formUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.inquiryExternalFormBtn)}</a>` : ""}
+            </div>`
+          : ""
+      }
+    </form>
+  `;
+
+  el.querySelector("#inquiryForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const typeSel = el.querySelector("#inqType");
+    const typeId = typeSel?.value || "talk";
+    const typeLabel = typeSel?.options?.[typeSel.selectedIndex]?.text || typeId;
+    const sender = (el.querySelector("#inqName")?.value || "").trim();
+    const msg = (el.querySelector("#inqMsg")?.value || "").trim();
+    const fb = el.querySelector("#inqFeedback");
+
+    if (!msg) {
+      fb.className = "inquiry-feedback is-error";
+      fb.textContent = t.inquiryNeedMsg;
+      return;
+    }
+
+    const subjBase =
+      (state.lang === "tc" ? a.inquiry_subject_tc : a.inquiry_subject_en) ||
+      "HK Flood Risk Map Inquiry";
+    const summaryText = [
+      `${subjBase} — ${typeLabel}`,
+      sender ? `From: ${sender}` : "",
+      `Message: ${msg}`,
+      state.activeReportContext ? `Map Spot: ${state.activeReportContext.name} (${window.location.href})` : `Page: ${window.location.href}`
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    trackEvent("inquiry_submit", typeId);
+
+    if (formUrl) {
+      window.open(formUrl, "_blank", "noopener,noreferrer");
+      fb.className = "inquiry-feedback";
+      fb.textContent = t.inquiryExternalFormBtn;
+      return;
+    }
+
+    if (email) {
+      const mailto = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(
+        `${subjBase} (${typeLabel})`
+      )}&body=${encodeURIComponent(summaryText)}`;
+      window.location.href = mailto;
+      fb.className = "inquiry-feedback";
+      fb.textContent = t.inquiryMailOpened;
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(summaryText);
+    } catch (_) {}
+    fb.className = "inquiry-feedback";
+    fb.textContent = t.inquiryCopiedOk;
+  });
 }
 
 // --- Search (Local 293 DSD Sites + Official HK Gov All-HK Address/Landmark Search) & Geolocation ---
@@ -2412,6 +2914,8 @@ function renderSearchDropdown(localMatches, govMatches, isSearchingGov) {
             ? "dot-works"
             : loc.category === "blockage"
             ? "dot-blockage"
+            : loc.category === "historical"
+            ? "dot-historical"
             : "dot-urban";
         return `
           <button type="button" class="search-item" data-id="${escapeHtml(loc.id)}">
@@ -2454,6 +2958,7 @@ function renderSearchDropdown(localMatches, govMatches, isSearchingGov) {
 
   box.querySelectorAll("[data-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      trackEvent("search", btn.dataset.id);
       selectLocation(btn.dataset.id, true);
       box.classList.add("hidden");
       document.getElementById("sidebar").classList.remove("mobile-open");
@@ -2464,12 +2969,25 @@ function renderSearchDropdown(localMatches, govMatches, isSearchingGov) {
     btn.addEventListener("click", () => {
       const place = govMatches[Number(btn.dataset.govIdx)];
       if (place) {
+        trackEvent("search", place.name_tc || place.name_en || "place");
         inspectCustomPoint(place.lat, place.lng, place, true);
         box.classList.add("hidden");
         document.getElementById("sidebar").classList.remove("mobile-open");
       }
     });
   });
+}
+
+function mergePlaces(localPlaces, remotePlaces) {
+  const out = [];
+  const seen = new Set();
+  for (const p of [...localPlaces, ...remotePlaces]) {
+    const key = `${(p.name_tc || p.name_en || "").toLowerCase()}|${Number(p.lat).toFixed(2)}|${Number(p.lng).toFixed(2)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(p);
+  }
+  return out.slice(0, 8);
 }
 
 function handleSearch(query) {
@@ -2498,8 +3016,9 @@ function handleSearch(query) {
     )
     .slice(0, 6);
 
+  const instantPlaces = searchLocalHKPlaces(q);
   const shouldQueryGov = q.length >= 2;
-  renderSearchDropdown(localMatches, [], shouldQueryGov);
+  renderSearchDropdown(localMatches, instantPlaces, shouldQueryGov);
 
   if (shouldQueryGov) {
     searchDebounceTimer = setTimeout(async () => {
@@ -2508,10 +3027,10 @@ function handleSearch(query) {
       try {
         const govMatches = await searchHKAddress(q, ctrl.signal);
         if (ctrl.signal.aborted) return;
-        renderSearchDropdown(localMatches, govMatches, false);
+        renderSearchDropdown(localMatches, mergePlaces(instantPlaces, govMatches), false);
       } catch (err) {
         if (!ctrl.signal.aborted) {
-          renderSearchDropdown(localMatches, [], false);
+          renderSearchDropdown(localMatches, instantPlaces, false);
         }
       }
     }, 260);
@@ -2677,16 +3196,50 @@ function bindUI() {
 
   document.getElementById("shareLocBtn").addEventListener("click", async () => {
     const t = I18N[state.lang];
-    const btn = document.getElementById("shareLocBtn");
+    const lbl = document.getElementById("shareLocLabel");
+    trackEvent("share_copy", state.activeReportContext?.name || "map");
     try {
       await navigator.clipboard.writeText(window.location.href);
-      btn.textContent = t.shareCopied;
+      if (lbl) lbl.textContent = t.shareCopied;
       setTimeout(() => {
-        btn.textContent = I18N[state.lang].shareBtn;
+        if (lbl) lbl.textContent = I18N[state.lang].shareBtn;
       }, 2200);
     } catch (_) {
       window.prompt(t.shareBtn, window.location.href);
     }
+  });
+
+  document.getElementById("saveCardBtn")?.addEventListener("click", async () => {
+    const ctx = state.activeReportContext;
+    if (!ctx) return;
+    const lbl = document.getElementById("saveCardLabel");
+    const t = I18N[state.lang];
+    trackEvent("share_card", ctx.name);
+    if (lbl) lbl.textContent = t.shareCardSaving;
+    try {
+      await downloadShareCard({ ...ctx, shareUrl: ctx.shareUrl || window.location.href });
+    } finally {
+      if (lbl) lbl.textContent = I18N[state.lang].shareCardBtn;
+    }
+  });
+
+  document.getElementById("shareWaBtn")?.addEventListener("click", () => {
+    const ctx = state.activeReportContext;
+    const t = I18N[state.lang];
+    const msg = ctx
+      ? state.lang === "tc"
+        ? `【${t.appTitle}】${ctx.name}（${ctx.elevText}）\n情景：${ctx.scenarioText}\n初步評估：${ctx.riskBadgeText}\n查看 3D 地圖：${window.location.href}`
+        : `[${t.appTitle}] ${ctx.name} (${ctx.elevText})\nScenario: ${ctx.scenarioText}\nAssessment: ${ctx.riskBadgeText}\nView 3D Map: ${window.location.href}`
+      : `${t.appTitle}: ${window.location.href}`;
+    trackEvent("share_whatsapp", ctx?.name || "map");
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+  });
+
+  document.getElementById("printPdfBtn")?.addEventListener("click", () => {
+    if (!state.activeReportContext) return;
+    populatePrintReport(state.activeReportContext);
+    trackEvent("print_pdf", state.activeReportContext.name);
+    window.print();
   });
 
   document.getElementById("modeClimateBtn").addEventListener("click", () => {
@@ -2744,6 +3297,10 @@ function bindUI() {
     state.layers.urban = e.target.checked;
     refreshMapData();
   });
+  document.getElementById("chkHistorical")?.addEventListener("change", (e) => {
+    state.layers.historical = e.target.checked;
+    refreshMapData();
+  });
   document.getElementById("chkRainfall").addEventListener("change", (e) => {
     state.layers.rainfall = e.target.checked;
     refreshMapData();
@@ -2766,9 +3323,23 @@ function bindUI() {
     updateStormwaterStatus();
   });
 
+  // Inquiry & Author Modal
+  const inquiryModal = document.getElementById("inquiryModal");
+  document.getElementById("inquiryBtn")?.addEventListener("click", () => {
+    trackEvent("inquiry", "top_bar");
+    openInquiryModal();
+  });
+  document.getElementById("closeInquiryBtn")?.addEventListener("click", () => {
+    inquiryModal?.classList.add("hidden");
+  });
+  inquiryModal?.addEventListener("click", (e) => {
+    if (e.target === inquiryModal) inquiryModal.classList.add("hidden");
+  });
+
   // Donate Modal
   const donateModal = document.getElementById("donateModal");
   document.getElementById("donateBtn").addEventListener("click", () => {
+    trackEvent("tip", "open_modal");
     donateModal.classList.remove("hidden");
   });
   document.getElementById("closeDonateBtn").addEventListener("click", () => {
@@ -2791,6 +3362,11 @@ function bindUI() {
   });
   modal.addEventListener("click", (e) => {
     if (e.target === modal) modal.classList.add("hidden");
+  });
+
+  window.addEventListener("resize", () => {
+    const t = I18N[state.lang];
+    setText("inquiryBtnLabel", window.innerWidth <= 960 ? t.inquiryMobileBtn : t.inquiryBtn);
   });
 }
 

@@ -68,6 +68,68 @@ function normalizeWaterLevels(waterLevelSpec) {
   return { npqb: v, tpk: v, tbt: v, taio: v };
 }
 
+export class TilePackArchive {
+  constructor(packUrl, idxUrl) {
+    this.packUrl = packUrl;
+    this.idxUrl = idxUrl;
+    this.index = null;
+    this._indexPromise = null;
+    this.fullBuf = null;
+    this._fullBufPromise = null;
+  }
+
+  async loadIndex() {
+    if (this.index) return this.index;
+    if (!this._indexPromise) {
+      this._indexPromise = fetch(this.idxUrl)
+        .then((r) => {
+          if (!r.ok) throw new Error(`Failed to load ${this.idxUrl}`);
+          return r.json();
+        })
+        .then((json) => {
+          this.index = json;
+          return json;
+        });
+    }
+    return this._indexPromise;
+  }
+
+  async getTileBuffer(key) {
+    const idx = await this.loadIndex();
+    const entry = idx?.[key];
+    if (!entry) return null;
+    const [offset, length] = entry;
+
+    if (this.fullBuf) {
+      return this.fullBuf.slice(offset, offset + length);
+    }
+    if (this._fullBufPromise) {
+      const full = await this._fullBufPromise;
+      return full.slice(offset, offset + length);
+    }
+
+    const res = await fetch(this.packUrl, {
+      headers: { Range: `bytes=${offset}-${offset + length - 1}` }
+    });
+    if (res.status === 206) {
+      return res.arrayBuffer();
+    }
+    if (!res.ok) {
+      throw new Error(`Failed to fetch ${this.packUrl}: HTTP ${res.status}`);
+    }
+
+    // Server ignored Range and returned 200 OK (e.g. local python http.server): cache full buffer once!
+    if (!this._fullBufPromise) {
+      this._fullBufPromise = res.arrayBuffer().then((buf) => {
+        this.fullBuf = buf;
+        return buf;
+      });
+    }
+    const full = await this._fullBufPromise;
+    return full.slice(offset, offset + length);
+  }
+}
+
 export class HKLidarEngine {
   constructor() {
     this.meta = null;
@@ -88,6 +150,10 @@ export class HKLidarEngine {
     this.lod2Avail = new Set();
     this.lod2Cache = new Map(); // key "gx_gy" -> { width, height, data }
     this.lod2Pending = new Set();
+    this.lod2Pack = new TilePackArchive(
+      "./data/lidar_lod2.pack",
+      "./data/lidar_lod2.idx.json"
+    );
 
     // Per-gauge flooded km2 LUT for 0.0..8.0 mPD in 0.1m steps (81 buckets each)
     this.areaLutByGauge = {
@@ -523,27 +589,11 @@ export class HKLidarEngine {
       const tileKeys = this.getVisibleLod2Keys(viewBounds);
       let queued = 0;
       for (const key of tileKeys) {
-        if (this.lod2Cache.has(key) || this.lod2Pending.has(key)) continue;
-        this.lod2Pending.add(key);
+        if (this.lod2Cache.has(key) || this._lod2Promises?.has(key)) continue;
         queued++;
-        const [gx, gy] = key.split("_");
-        const url = this.meta.lod2.urlTemplate
-          .replace("{gx}", gx)
-          .replace("{gy}", gy);
-        loadRasterPixels(url)
-          .then((tileData) => {
-            this.lod2Cache.set(key, tileData);
-            this.lod2Pending.delete(key);
-            // Simple LRU cap at 40 neighborhood tiles (~10 MB max in RAM)
-            if (this.lod2Cache.size > 40) {
-              const oldestKey = this.lod2Cache.keys().next().value;
-              this.lod2Cache.delete(oldestKey);
-            }
-            onReady?.();
-          })
-          .catch(() => {
-            this.lod2Pending.delete(key);
-          });
+        this.ensureLod2Tile(key).then((tileData) => {
+          if (tileData) onReady?.();
+        });
       }
       return queued;
     }
@@ -664,18 +714,18 @@ export class HKLidarEngine {
     if (!this._lod2Promises) this._lod2Promises = new Map();
     if (this._lod2Promises.has(key)) return this._lod2Promises.get(key);
 
-    const [gx, gy] = key.split("_");
-    const url = this.meta.lod2.urlTemplate
-      .replace("{gx}", gx)
-      .replace("{gy}", gy);
-    const p = loadRasterPixels(url)
+    const p = this.lod2Pack
+      .getTileBuffer(key)
+      .then((buf) => (buf ? loadRasterPixelsFromBuffer(buf) : null))
       .then((tileData) => {
-        this.lod2Cache.set(key, tileData);
-        this._lod2Promises.delete(key);
-        if (this.lod2Cache.size > 48) {
-          const oldest = this.lod2Cache.keys().next().value;
-          this.lod2Cache.delete(oldest);
+        if (tileData) {
+          this.lod2Cache.set(key, tileData);
+          if (this.lod2Cache.size > 48) {
+            const oldest = this.lod2Cache.keys().next().value;
+            this.lod2Cache.delete(oldest);
+          }
         }
+        this._lod2Promises.delete(key);
         return tileData;
       })
       .catch(() => {
@@ -986,6 +1036,30 @@ export class HKLidarEngine {
     if (!anyPainted) return this.getEmptyTileBuffer();
 
     return this.encodeRgbaTile(u32);
+  }
+}
+
+async function loadRasterPixelsFromBuffer(arrayBuffer) {
+  const blob = new Blob([arrayBuffer], { type: "image/png" });
+  if (typeof createImageBitmap === "function") {
+    const bmp = await createImageBitmap(blob);
+    const c = document.createElement("canvas");
+    c.width = bmp.width;
+    c.height = bmp.height;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(bmp, 0, 0);
+    bmp.close?.();
+    return {
+      width: c.width,
+      height: c.height,
+      data: ctx.getImageData(0, 0, c.width, c.height).data
+    };
+  }
+  const objUrl = URL.createObjectURL(blob);
+  try {
+    return await loadRasterPixels(objUrl);
+  } finally {
+    URL.revokeObjectURL(objUrl);
   }
 }
 

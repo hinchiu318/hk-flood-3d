@@ -2875,3 +2875,91 @@ body.theme-light .depth-scale-svg .ds-lbl-in {
     width: auto;
   }
 }
+
+/* DSD SDM 4-Zone Rainfall Breakdown in Climate Panel */
+.rain-zones-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 2px;
+}
+.rain-zones-wrap.hidden {
+  display: none;
+}
+.rain-zones-note {
+  font-size: 10.1px;
+  font-weight: 700;
+  color: #fbbf24;
+  line-height: 1.3;
+}
+body.theme-light .rain-zones-note {
+  color: #c2410c;
+}
+.rain-zones-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.rain-zone-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 7px;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 10.2px;
+  line-height: 1.25;
+  color: var(--text-secondary);
+}
+body.theme-light .rain-zone-chip {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(100, 116, 139, 0.25);
+  color: #334155;
+}
+.rain-zone-chip.is-active-zone {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.78);
+  color: #fef3c7;
+}
+body.theme-light .rain-zone-chip.is-active-zone {
+  background: rgba(254, 243, 199, 0.96);
+  border-color: #d97706;
+  color: #78350f;
+}
+.rain-zone-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rain-zone-val {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+.rain-zone-chip.is-active-zone .rain-zone-val {
+  color: #fbbf24;
+}
+body.theme-light .rain-zone-chip.is-active-zone .rain-zone-val {
+  color: #b45309;
+}
+.mini-icm-reset-link {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #38bdf8;
+  font-size: 10.2px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.mini-icm-reset-link:hover {
+  color: #7dd3fc;
+}
+body.theme-light .mini-icm-reset-link {
+  color: #0284c7;
+}

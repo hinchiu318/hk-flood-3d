@@ -1,6 +1,6 @@
-import { I18N } from "./i18n.js?v=30";
+import { I18N } from "./i18n.js?v=31";
 import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=22";
-import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=30";
+import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=31";
 import { searchHKAddress, searchLocalHKPlaces } from "./hk_search.js?v=22";
 import { initAnalytics, trackEvent } from "./analytics.js?v=22";
 import { downloadShareCard } from "./share_card.js?v=22";
@@ -1832,6 +1832,16 @@ function buildMiniIcmCardHtml(lat, lng, isOcean, coastalSample = null) {
   const drainVal = mi.drainMmHr;
   const isRunning = mi.status === "running";
   const hasMatchResult = mi.result && mi.pinKey === pinKey;
+  const zKey = lidar.getRainZoneKeyAtLatLng(lat, lng);
+  const zoneLabel = t.rainZoneLabels?.[zKey] || zKey;
+  const zoneRainRound = Math.round(getActiveZoneRainMmHr(lat, lng) || getActiveRainMmHr() || 134);
+  const hkoRainRound = Math.round(getActiveRainMmHr() || 134);
+  const rainHintHtml =
+    mi.rainMmHr !== null
+      ? `${escapeHtml(t.miniIcmRainHintCustom(zoneLabel, zoneRainRound))}<button type="button" id="icmRainResetBtn" class="mini-icm-reset-link" ${isRunning ? "disabled" : ""}>${escapeHtml(t.miniIcmRainResetBtn)}</button>`
+      : state.surgeMode === "climate" && getActiveRainMmHr() >= 50
+      ? escapeHtml(t.miniIcmRainHintAuto(zoneLabel, zoneRainRound, hkoRainRound))
+      : escapeHtml(t.miniIcmRainHintCustom(zoneLabel, zoneRainRound));
   const tideInfo = getMiniIcmTideInfo(lat, lng, coastalSample);
   const tideModeLabels = t.miniIcmTideModes || { mhhw: "MHHW+SLR", sdm11: "SDM Table 11", surge: "Extreme Surge" };
   const tideHintFn = t.miniIcmTideHints?.[tideInfo.mode];
@@ -1889,7 +1899,8 @@ function buildMiniIcmCardHtml(lat, lng, isOcean, coastalSample = null) {
             )
             .join("")}
         </div>
-        <input id="icmRainSlider" type="range" min="30" max="260" step="5" value="${rainVal}" ${isRunning ? "disabled" : ""} />
+        <input id="icmRainSlider" type="range" min="30" max="260" step="1" value="${rainVal}" ${isRunning ? "disabled" : ""} />
+        <div id="icmRainHint" class="mini-icm-field-hint">${rainHintHtml}</div>
       </label>
       <label class="mini-icm-slider-row">
         <span>${escapeHtml(t.miniIcmDrainLabel)}: <strong id="icmDrainVal">${drainVal}</strong> mm/h</span>
@@ -2084,11 +2095,52 @@ function bindMiniIcmCardEvents(body, lat, lng, coastalSample) {
       b.classList.toggle("active", Number(b.dataset.icmRain) === val);
     });
   };
+  const updateRainHint = () => {
+    const hintEl = body.querySelector("#icmRainHint");
+    if (!hintEl) return;
+    const t = I18N[state.lang];
+    const zKey = lidar.getRainZoneKeyAtLatLng(lat, lng);
+    const zoneLabel = t.rainZoneLabels?.[zKey] || zKey;
+    const zoneRainRound = Math.round(getActiveZoneRainMmHr(lat, lng) || getActiveRainMmHr() || 134);
+    const hkoRainRound = Math.round(getActiveRainMmHr() || 134);
+    if (mi.rainMmHr !== null) {
+      hintEl.innerHTML = `${escapeHtml(t.miniIcmRainHintCustom(zoneLabel, zoneRainRound))}<button type="button" id="icmRainResetBtn" class="mini-icm-reset-link">${escapeHtml(t.miniIcmRainResetBtn)}</button>`;
+      hintEl.querySelector("#icmRainResetBtn")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (mi.status === "running") return;
+        mi.rainMmHr = null;
+        const autoVal = getDefaultMiniIcmRain(lat, lng);
+        const slider = body.querySelector("#icmRainSlider");
+        const lbl = body.querySelector("#icmRainVal");
+        if (slider) slider.value = String(autoVal);
+        if (lbl) lbl.textContent = String(autoVal);
+        syncRainPresets(autoVal);
+        updateRainHint();
+      });
+    } else if (state.surgeMode === "climate" && getActiveRainMmHr() >= 50) {
+      hintEl.textContent = t.miniIcmRainHintAuto(zoneLabel, zoneRainRound, hkoRainRound);
+    } else {
+      hintEl.textContent = t.miniIcmRainHintCustom(zoneLabel, zoneRainRound);
+    }
+  };
   const syncDrainPresets = (val) => {
     body.querySelectorAll("[data-icm-drain]").forEach((b) => {
       b.classList.toggle("active", Number(b.dataset.icmDrain) === val);
     });
   };
+
+  body.querySelector("#icmRainResetBtn")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (mi.status === "running") return;
+    mi.rainMmHr = null;
+    const autoVal = getDefaultMiniIcmRain(lat, lng);
+    const slider = body.querySelector("#icmRainSlider");
+    const lbl = body.querySelector("#icmRainVal");
+    if (slider) slider.value = String(autoVal);
+    if (lbl) lbl.textContent = String(autoVal);
+    syncRainPresets(autoVal);
+    updateRainHint();
+  });
 
   body.querySelectorAll("[data-icm-rain]").forEach((btn) => {
     btn.addEventListener("click", (e) => {
@@ -2101,6 +2153,7 @@ function bindMiniIcmCardEvents(body, lat, lng, coastalSample) {
       if (slider) slider.value = String(v);
       if (lbl) lbl.textContent = String(v);
       syncRainPresets(v);
+      updateRainHint();
     });
   });
 
@@ -2112,6 +2165,7 @@ function bindMiniIcmCardEvents(body, lat, lng, coastalSample) {
       const lbl = body.querySelector("#icmRainVal");
       if (lbl) lbl.textContent = String(v);
       syncRainPresets(v);
+      updateRainHint();
     });
   }
 
@@ -2166,7 +2220,6 @@ function bindMiniIcmCardEvents(body, lat, lng, coastalSample) {
     mi.stage = "trace";
     mi.errorMsg = "";
     const rainMmHr = getDefaultMiniIcmRain(lat, lng);
-    mi.rainMmHr = rainMmHr;
     refreshActiveInspector();
 
     try {
@@ -2275,6 +2328,7 @@ function refreshActiveInspector() {
   } else if (state.customPin) {
     renderCustomInspector(state.customPin);
   }
+  syncActiveRainZoneHighlight();
 }
 
 function buildRainImpactCardHtml(lat, lng, coastalSample) {
@@ -2344,6 +2398,8 @@ function buildClimateTimelineHtml(lat, lng) {
   const { scenario, bound, returnPeriod, year: activeYear } = state.climate;
   const rpTxt = t.rpFullLabels[returnPeriod] || returnPeriod;
   const bndTxt = bound === "upper" ? t.boundUpper : t.boundMedian;
+  const zKey = lidar.getRainZoneKeyAtLatLng(lat, lng);
+  const zoneLabel = t.rainZoneLabels?.[zKey] || zKey;
 
   const rows = cd.years
     .map((yr) => {
@@ -2353,7 +2409,6 @@ function buildClimateTimelineHtml(lat, lng) {
           : cd.projections?.[yr]?.[scenario]?.[bound]?.levels?.[returnPeriod];
       if (!levels) return "";
       const s = lidar.sample(lat, lng, levels);
-      const zKey = lidar.getRainZoneKeyAtLatLng(lat, lng);
       const rainMmHko = getEffectiveRainMmHr(yr, scenario, returnPeriod, "hko");
       const rainMm = getEffectiveRainMmHr(yr, scenario, returnPeriod, zKey);
       const pluv = lidar.samplePluvial(lat, lng, rainMmHko, s, yr);
@@ -2383,7 +2438,7 @@ function buildClimateTimelineHtml(lat, lng) {
     <div class="info-card">
       <div class="info-label">${escapeHtml(t.timelineTableTitle)}</div>
       <div style="font-size:11px;color:var(--text-secondary);margin-bottom:4px;">${escapeHtml(
-        `${scenario} (${bndTxt}) · ${rpTxt}`
+        `${scenario} (${bndTxt}) · ${rpTxt} · ${zoneLabel}`
       )}</div>
       <table class="timeline-table">
         <thead>
@@ -2418,6 +2473,7 @@ function inspectCustomPoint(lat, lng, placeInfo = null, shouldFly = false) {
   refreshMapData();
   renderQuickFlies();
   renderCustomInspector(state.customPin);
+  syncActiveRainZoneHighlight();
   updateUrlHash();
 
   if (shouldFly && map) {
@@ -2437,7 +2493,9 @@ function buildReportContext({ name, district, lat, lng, sample, rainMm, pluv, ne
   const gaugeCode = sample ? state.climateData?.gauges?.[sample.gaugeKey]?.code || sample.gaugeKey.toUpperCase() : "--";
   const elevText = sample && !sample.isOcean ? `${sample.elevMpd >= 0 ? "+" : ""}${sample.elevMpd.toFixed(1)} mPD` : t.cursorOcean;
   const localTideText = sample && sample.waterLevelMpd > 0.1 ? `+${sample.waterLevelMpd.toFixed(2)} mPD` : "--";
-  const rainText = rainMm > 0 ? `${Math.round(rainMm)} mm/hr` : "0 mm/hr";
+  const zKey = pluv?.rainZoneKey || lidar.getRainZoneKeyAtLatLng(lat, lng);
+  const rainZoneLabel = t.rainZoneLabels?.[zKey] || "";
+  const rainText = rainMm > 0 ? `${Math.round(rainMm)} mm/h` : "0 mm/h";
 
   let riskBadgeText = t.timelineSafe;
   let riskColor = "#34d399";
@@ -2469,8 +2527,9 @@ function buildReportContext({ name, district, lat, lng, sample, rainMm, pluv, ne
         ? cd.present.levels[returnPeriod]
         : cd.projections?.[yr]?.[scenario]?.[bound]?.levels?.[returnPeriod];
     const s = levels ? lidar.sample(lat, lng, levels) : null;
-    const yrRain = getEffectiveRainMmHr(yr, scenario, returnPeriod);
-    const yrPluv = lidar.samplePluvial(lat, lng, yrRain, s, yr);
+    const yrRainHko = getEffectiveRainMmHr(yr, scenario, returnPeriod, "hko");
+    const yrRainZone = getEffectiveRainMmHr(yr, scenario, returnPeriod, zKey);
+    const yrPluv = lidar.samplePluvial(lat, lng, yrRainHko, s, yr);
     let impactLabel = t.timelineSafe;
     if (!s || s.isOcean) impactLabel = t.timelineOcean;
     else if (s.isFlooded) impactLabel = t.timelineDepth(s.depthM);
@@ -2478,7 +2537,7 @@ function buildReportContext({ name, district, lat, lng, sample, rainMm, pluv, ne
     return {
       yearLabel: yr === "present" ? t.climateYearPresent : yr,
       tideLabel: s ? `+${s.waterLevelMpd.toFixed(2)}m` : "--",
-      rainLabel: yrRain > 0 ? `${Math.round(yrRain)}mm` : "—",
+      rainLabel: yrRainZone > 0 ? `${Math.round(yrRainZone)}mm` : "—",
       impactLabel,
       isFlooded: Boolean(s?.isFlooded),
       isRainHigh: !s?.isFlooded && yrPluv.severity >= 2,
@@ -2505,6 +2564,7 @@ function buildReportContext({ name, district, lat, lng, sample, rainMm, pluv, ne
     gaugeCode,
     localTideText,
     rainText,
+    rainZoneLabel,
     riskBadgeText,
     riskColor,
     riskBg,
@@ -2569,7 +2629,7 @@ function populatePrintReport(ctx) {
         <div class="pr-stat-val">${escapeHtml(ctx.localTideText)}</div>
       </div>
       <div class="pr-stat">
-        <div class="pr-stat-lbl">${escapeHtml(t.climateRainInc)}</div>
+        <div class="pr-stat-lbl">${escapeHtml(ctx.rainZoneLabel ? `${t.climateRainInc} (${ctx.rainZoneLabel})` : t.climateRainInc)}</div>
         <div class="pr-stat-val">${escapeHtml(ctx.rainText)}</div>
       </div>
     </div>
@@ -2696,13 +2756,14 @@ function renderCustomInspector(pin) {
 
   const activeRainMm = getActiveRainMmHr();
   const pluvSample = lidar.samplePluvial(pin.lat, pin.lng, activeRainMm, sample, state.climate.year);
+  const zoneRainMm = getActiveZoneRainMmHr(pin.lat, pin.lng) || activeRainMm;
   state.activeReportContext = buildReportContext({
     name: displayName,
     district: state.lang === "tc" ? pin.sub_tc : pin.sub_en,
     lat: pin.lat,
     lng: pin.lng,
     sample,
-    rainMm: activeRainMm,
+    rainMm: zoneRainMm,
     pluv: pluvSample,
     nearestSites
   });
@@ -2829,6 +2890,7 @@ function selectLocation(id, shouldFly = true) {
   refreshMapData();
   renderQuickFlies();
   renderInspector(loc);
+  syncActiveRainZoneHighlight();
   updateUrlHash();
 
   if (shouldFly && map) {
@@ -2850,6 +2912,7 @@ function closeInspector() {
   document.getElementById("inspector").classList.add("hidden");
   document.body.classList.remove("inspector-open");
   refreshMapData();
+  syncActiveRainZoneHighlight();
   updateUrlHash();
 }
 
@@ -2911,6 +2974,7 @@ function renderInspector(loc) {
 
   const activeRainMm = getActiveRainMmHr();
   const pluvSample = lidar.samplePluvial(loc.lat, loc.lng, activeRainMm, sample, state.climate.year);
+  const zoneRainMm = getActiveZoneRainMmHr(loc.lat, loc.lng) || activeRainMm;
   const nearestSites = state.locations
     .filter((other) => other.id !== loc.id)
     .map((other) => ({
@@ -2925,7 +2989,7 @@ function renderInspector(loc) {
     lat: loc.lat,
     lng: loc.lng,
     sample,
-    rainMm: activeRainMm,
+    rainMm: zoneRainMm,
     pluv: pluvSample,
     nearestSites,
     historicalEvent: isHistorical ? loc : null
@@ -3345,7 +3409,7 @@ function renderSurgeControls() {
           <span class="climate-metric-val">${escapeHtml(slrStr)}</span>
         </div>
         <div class="climate-metric" title="${escapeHtml(t.rainIntensityLine(rainMm, entry.rainfall_inc_pct))}">
-          <span class="climate-metric-lbl">${escapeHtml(t.climateRainInc)}</span>
+          <span class="climate-metric-lbl">${escapeHtml(t.climateRainBenchLbl || t.climateRainInc)}</span>
           <span class="climate-metric-val ${isCentury ? "is-century" : ""}">${escapeHtml(rainValStr)}</span>
           ${rainSubStr ? `<span class="climate-metric-sub">${escapeHtml(rainSubStr)}</span>` : ""}
         </div>
@@ -3353,6 +3417,35 @@ function renderSurgeControls() {
           <span class="climate-metric-lbl">${escapeHtml(t.climateArea)}</span>
           <span class="climate-metric-val">${escapeHtml(areaStr)}</span>
         </div>`;
+      const zonesEl = document.getElementById("climateRainZones");
+      if (zonesEl) {
+        if (rainMm >= 50 && state.climateData?.rainfall_zones) {
+          const activeZone = getActiveInspectedRainZoneKey();
+          const zoneKeys = ["hko", "tms", "wlantau", "ndist"];
+          zonesEl.classList.remove("hidden");
+          zonesEl.innerHTML = `
+            <div class="rain-zones-note">${escapeHtml(t.climateRainZonesNote || "")}</div>
+            <div class="rain-zones-grid">
+              ${zoneKeys
+                .map((zKey) => {
+                  const zMm = Math.round(
+                    getEffectiveRainMmHr(
+                      state.climate.year,
+                      state.climate.scenario,
+                      state.climate.returnPeriod,
+                      zKey
+                    )
+                  );
+                  const zLbl = t.rainZoneShort?.[zKey] || t.rainZoneLabels?.[zKey] || zKey;
+                  const isAct = activeZone === zKey;
+                  return `<div class="rain-zone-chip ${isAct ? "is-active-zone" : ""}" data-rain-zone="${zKey}"><span class="rain-zone-name">${escapeHtml(zLbl)}</span><span class="rain-zone-val">${zMm} mm/h</span></div>`;
+                })
+                .join("")}
+            </div>`;
+        } else {
+          zonesEl.classList.add("hidden");
+        }
+      }
       const pluvNoteEl = document.getElementById("climatePluvialNote");
       if (pluvNoteEl && typeof t.climatePluvialNote === "function") {
         pluvNoteEl.textContent = t.climatePluvialNote(entry.slr_m, rainMm < 50);
@@ -3431,7 +3524,30 @@ function setSurgeMode(mode) {
   applyClimateChange();
 }
 
+function getActiveInspectedRainZoneKey() {
+  if (state.customPin) {
+    return lidar.getRainZoneKeyAtLatLng(state.customPin.lat, state.customPin.lng);
+  }
+  if (state.selectedId) {
+    const loc = state.locations.find((l) => l.id === state.selectedId);
+    if (loc) return lidar.getRainZoneKeyAtLatLng(loc.lat, loc.lng);
+  }
+  return null;
+}
+
+function syncActiveRainZoneHighlight() {
+  const zonesEl = document.getElementById("climateRainZones");
+  if (!zonesEl) return;
+  const activeZone = getActiveInspectedRainZoneKey();
+  zonesEl.querySelectorAll("[data-rain-zone]").forEach((chip) => {
+    chip.classList.toggle("is-active-zone", chip.dataset.rainZone === activeZone);
+  });
+}
+
 function applyClimateChange() {
+  if (state.miniIcm.status !== "running") {
+    state.miniIcm.rainMmHr = null;
+  }
   state.floodedKm2 = lidar.getFloodedKm2(getActiveWaterLevels());
   renderSurgeControls();
   updateLiDARFloodOverlay(false);

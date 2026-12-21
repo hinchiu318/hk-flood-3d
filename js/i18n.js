@@ -97,6 +97,8 @@ export const I18N = {
     },
     climateSlr: "海平面",
     climateRainInc: "1小時設計雨量",
+    climateRainBenchLbl: "天文台雨量 (2a)",
+    climateRainZonesNote: "🟠 渠務署 SDM 四區 1 小時設計雨量（Table 2a–2d）",
     climateArea: "海岸淹浸",
     fieldRainImpact: "極端暴雨內澇及複合水浸評估",
     rainDryHighTide: "正常天文大潮（未計極端暴雨）",
@@ -107,11 +109,17 @@ export const I18N = {
       wlantau: "大嶼山西區 (Table 2c)",
       ndist: "北區 (Table 2d)"
     },
+    rainZoneShort: {
+      hko: "天文台 2a",
+      tms: "大帽山 2b",
+      wlantau: "大嶼山西 2c",
+      ndist: "北區 2d"
+    },
     rainTailwaterLine: (mhhwMpd, slrM, gaugeName) =>
       `排水口尾水邊界：MHHW${slrM > 0 ? ` + SLR (+${slrM.toFixed(2)}m)` : ""} = +${mhhwMpd.toFixed(2)} mPD（${gaugeName}，單向排海）`,
     rainDepthLine: (d) => `全港 35m 物理 2D 預計積水：約 ${d.toFixed(2)} m`,
     rainIntensityLine: (mm, incPct) =>
-      `推算 1 小時雨量：${mm.toFixed(0)} mm/hr${incPct > 0 ? `（較現況 +${incPct.toFixed(1)}%）` : "（現況基準）"}${mm >= 158.1 ? " · 超越2023世紀黑雨 (158.1mm)" : mm >= 70 ? ` · 約 ${(mm / 70).toFixed(1)}× 黑雨` : ""}`,
+      `推算 1 小時雨量：${mm.toFixed(0)} mm/h${incPct > 0 ? `（較現況 +${incPct.toFixed(1)}%）` : "（現況基準）"}${mm >= 158.1 ? " · 超越2023世紀黑雨 (158.1mm)" : mm >= 70 ? ` · 約 ${(mm / 70).toFixed(1)}× 黑雨` : ""}`,
     pluvialLevels: [
       "35m 物理 2D 模擬：< 0.15 m（無明顯積水）",
       "⚠️ 輕度路面積水（0.15–0.30 m）",
@@ -291,6 +299,11 @@ export const I18N = {
       { v: 70, label: "黑雨 70", cls: "is-black" },
       { v: 160, label: "世紀黑雨 160", cls: "is-extreme" }
     ],
+    miniIcmRainHintAuto: (zoneLabel, zoneMm, hkoMm) =>
+      `已自動套用此點降雨分區：${zoneLabel} ${zoneMm} mm/h${zoneMm !== hkoMm ? `（左欄 ${hkoMm} mm/h 為天文台基準 Table 2a）` : ""}；可拖動微調或選暴雨信號。`,
+    miniIcmRainHintCustom: (zoneLabel, zoneMm) =>
+      `手動自訂雨量（此點情景分區基準：${zoneLabel} ${zoneMm} mm/h）`,
+    miniIcmRainResetBtn: "↺ 跟回分區值",
     miniIcmDrainLabel: "地下雨水渠去水能力",
     miniIcmDrainPresets: [
       { v: 0, label: "渠口淤塞 0" },
@@ -474,6 +487,8 @@ export const I18N = {
     },
     climateSlr: "SLR",
     climateRainInc: "1-hr Design Rain",
+    climateRainBenchLbl: "HKO Rain (2a)",
+    climateRainZonesNote: "🟠 DSD SDM 4-Zone 1-hr Design Rain (Table 2a–2d)",
     climateArea: "Coastal Flood",
     fieldRainImpact: "Extreme Rainfall & Compound Risk",
     rainDryHighTide: "Normal Astronomical High Tide (dry weather)",
@@ -484,11 +499,17 @@ export const I18N = {
       wlantau: "West Lantau Zone (Table 2c)",
       ndist: "North District Zone (Table 2d)"
     },
+    rainZoneShort: {
+      hko: "HKO HQ 2a",
+      tms: "Tai Mo Shan 2b",
+      wlantau: "W. Lantau 2c",
+      ndist: "North Dist 2d"
+    },
     rainTailwaterLine: (mhhwMpd, slrM, gaugeName) =>
       `Outfall Tailwater: MHHW${slrM > 0 ? ` + SLR (+${slrM.toFixed(2)}m)` : ""} = +${mhhwMpd.toFixed(2)} mPD (${gaugeName}, one-way)`,
     rainDepthLine: (d) => `Territory 35m 2D Physics Peak Depth: ~${d.toFixed(2)} m`,
     rainIntensityLine: (mm, incPct) =>
-      `Projected 1-hr Rain: ${mm.toFixed(0)} mm/hr${incPct > 0 ? ` (+${incPct.toFixed(1)}% climate)` : " (present baseline)"}${mm >= 158.1 ? " · Exceeds 2023 Century Black Rain (158.1mm)" : mm >= 70 ? ` · ~${(mm / 70).toFixed(1)}× Black Rain` : ""}`,
+      `Projected 1-hr Rain: ${mm.toFixed(0)} mm/h${incPct > 0 ? ` (+${incPct.toFixed(1)}% climate)` : " (present baseline)"}${mm >= 158.1 ? " · Exceeds 2023 Century Black Rain (158.1mm)" : mm >= 70 ? ` · ~${(mm / 70).toFixed(1)}× Black Rain` : ""}`,
     pluvialLevels: [
       "35m 2D Physics: < 0.15 m (no significant ponding)",
       "⚠️ Shallow road ponding (0.15–0.30 m)",
@@ -668,6 +689,11 @@ export const I18N = {
       { v: 70, label: "Black 70", cls: "is-black" },
       { v: 160, label: "2023 Max 160", cls: "is-extreme" }
     ],
+    miniIcmRainHintAuto: (zoneLabel, zoneMm, hkoMm) =>
+      `Auto-matched to site zone: ${zoneLabel} ${zoneMm} mm/h${zoneMm !== hkoMm ? ` (left panel ${hkoMm} mm/h is HKO HQ Table 2a)` : ""}; adjust or pick a preset.`,
+    miniIcmRainHintCustom: (zoneLabel, zoneMm) =>
+      `Custom override (site scenario zone baseline: ${zoneLabel} ${zoneMm} mm/h)`,
+    miniIcmRainResetBtn: "↺ Reset to Zone",
     miniIcmDrainLabel: "Storm Drain Capacity",
     miniIcmDrainPresets: [
       { v: 0, label: "Blocked 0" },

@@ -33,6 +33,46 @@
   },
   "years": ["present", "2030", "2050", "2070", "2100"],
   "returnPeriods": ["highTide", "2", "5", "10", "20", "50", "100", "200"],
+  "mhhw_mpd": {
+    "npqb": 2.01,
+    "tpk": 2.02,
+    "tbt": 2.32,
+    "taio": 2.13
+  },
+  "rainfall_zones": {
+    "hko": {
+      "id": 0,
+      "table": "Table 2a",
+      "source": "SDM Corr. No. 1/2024",
+      "name_tc": "天文台總部區",
+      "name_en": "HKO Headquarters Zone",
+      "base_rain_mm_hr": { "highTide": 0, "2": 72.5, "5": 93.5, "10": 107.0, "20": 119.0, "50": 134.0, "100": 145.0, "200": 155.0 }
+    },
+    "tms": {
+      "id": 1,
+      "table": "Table 2b",
+      "source": "SDM 2018 (5th Ed.)",
+      "name_tc": "大帽山區",
+      "name_en": "Tai Mo Shan Zone",
+      "base_rain_mm_hr": { "highTide": 0, "2": 80.5, "5": 102.0, "10": 116.0, "20": 127.0, "50": 142.0, "100": 152.0, "200": 162.0 }
+    },
+    "wlantau": {
+      "id": 2,
+      "table": "Table 2c",
+      "source": "SDM 2018 (5th Ed.)",
+      "name_tc": "大嶼山西區",
+      "name_en": "West Lantau Zone",
+      "base_rain_mm_hr": { "highTide": 0, "2": 78.6, "5": 100.0, "10": 113.0, "20": 124.0, "50": 138.0, "100": 148.0, "200": 157.0 }
+    },
+    "ndist": {
+      "id": 3,
+      "table": "Table 2d",
+      "source": "SDM Corr. No. 1/2024",
+      "name_tc": "北區",
+      "name_en": "North District Zone",
+      "base_rain_mm_hr": { "highTide": 0, "2": 62.0, "5": 77.1, "10": 86.1, "20": 94.3, "50": 104.0, "100": 111.0, "200": 118.0 }
+    }
+  },
   "base_rain_mm_hr": {
     "highTide": 0,
     "2": 72.5,

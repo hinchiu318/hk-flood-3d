@@ -29,15 +29,18 @@ const COL_DEEP    = packRGBA(99, 102, 241, 230);   // 1.5 - 2.5m indigo-violet
 const COL_SEVERE  = packRGBA(244, 63, 94, 238);    // > 2.5m crimson-rose
 const COL_INLAND  = packRGBA(245, 158, 11, 88);    // inland low-lying <= 5.5 mPD
 
-// Warm pluvial (extreme rainfall ponding) colors — clearly distinct from coastal cyan/blue surge!
-const COL_PLUV_MOD    = packRGBA(251, 191, 36, 158); // amber: localized urban surface ponding
-const COL_PLUV_HIGH   = packRGBA(249, 115, 22, 198); // vivid orange: significant drainage surcharge
-const COL_PLUV_SEVERE = packRGBA(217, 70, 239, 224); // magenta: severe overland flow / deep ponding
+// Warm pluvial (physical 35m 2D shallow-water depth) colors — clearly distinct from coastal cyan/blue surge!
+const COL_PLUV_MOD    = packRGBA(251, 191, 36, 168); // 0.15 - 0.30m amber
+const COL_PLUV_HIGH   = packRGBA(249, 115, 22, 200); // 0.30 - 0.60m vivid orange
+const COL_PLUV_DEEP   = packRGBA(239, 68, 68, 216);  // 0.60 - 1.20m red-orange
+const COL_PLUV_SEVERE = packRGBA(217, 70, 239, 228); // >= 1.20m magenta
+
+const RAIN_ZONE_ID_TO_KEY = ["hko", "tms", "wlantau", "ndist"];
 
 export function rainMmToPluvialThreshold(rainMmHr) {
-  if (!rainMmHr || rainMmHr < 50) return 256; // Off for dry high tide or light rain
-  // 72.5mm -> 195, 134mm -> 152, 149mm -> 142, 180mm -> 120, 208mm -> 100
-  return Math.max(92, Math.min(220, Math.round(246 - rainMmHr * 0.7)));
+  // Retained as a legacy helper stub for compatibility; physical 2D layer uses real depth (m).
+  if (!rainMmHr || rainMmHr < 50) return 256;
+  return 15;
 }
 
 export const TIDE_GAUGE_KEYS = ["npqb", "tpk", "tbt", "taio"];
@@ -143,8 +146,17 @@ export class HKLidarEngine {
     this.zoneH = 0;
     this.zoneGrid = null; // Uint8Array: 1=npqb, 2=tpk, 3=tbt, 4=taio
 
-    // Precomputed 35m Hong Kong LiDAR D8 overland flow & topographic depression ponding raster (~300 KB)
-    this.pluvial = null; // { width, height, data }
+    // Official DSD 4-Rainfall-Zone raster (1800x1300, ~11 KB: 0=hko, 1=tms, 2=wlantau, 3=ndist)
+    this.rainZoneW = 0;
+    this.rainZoneH = 0;
+    this.rainZoneGrid = null;
+
+    // Precomputed 35m HK physical 2D shallow-water pluvial depth scenarios (Bates 2010)
+    this.pluvMeta = null;
+    this.pluvMetaPromise = null;
+    this.pluvCache = new Map(); // scenario id -> { width, height, data }
+    this.pluvPending = new Map();
+    this.pluvial = null; // legacy flag / alias once meta loaded
     this.pluvialPromise = null;
 
     this.lod2Avail = new Set();
@@ -348,10 +360,11 @@ export class HKLidarEngine {
     this.bounds = meta.bounds;
     this.lod2Avail = new Set(meta.lod2?.availableTiles || []);
 
-    // Load lightweight LOD 0 (~200 KB) + Official 4-Tide-Gauge watershed mask (~4 KB) in parallel!
-    const [lod0, zoneImg] = await Promise.all([
+    // Load lightweight LOD 0 (~200 KB) + Official 4-Tide-Gauge mask (~4 KB) + 4-Rainfall-Zone mask (~11 KB) in parallel!
+    const [lod0, zoneImg, rainZoneImg] = await Promise.all([
       loadRasterPixels(meta.lod0.url),
-      loadRasterPixels("./data/tide_gauge_zones.png").catch(() => null)
+      loadRasterPixels("./data/tide_gauge_zones.png").catch(() => null),
+      loadRasterPixels("./data/rainfall_zones.png").catch(() => null)
     ]);
     this.lod0 = lod0;
     if (zoneImg) {
@@ -364,72 +377,163 @@ export class HKLidarEngine {
         this.zoneGrid[i] = zid >= 1 && zid <= 4 ? zid : 1;
       }
     }
+    if (rainZoneImg) {
+      this.rainZoneW = rainZoneImg.width;
+      this.rainZoneH = rainZoneImg.height;
+      const total = this.rainZoneW * this.rainZoneH;
+      this.rainZoneGrid = new Uint8Array(total);
+      for (let i = 0; i < total; i++) {
+        const rzid = rainZoneImg.data[i * 4];
+        this.rainZoneGrid[i] = rzid <= 3 ? rzid : 0;
+      }
+    }
     this.buildAreaLut();
     this.ready = true;
-    // Pre-warm pluvial ponding raster (~300 KB) in background right after startup!
+    // Pre-warm physical 2D pluvial metadata in background right after startup!
     this.ensurePluvial();
   }
 
+  getRainZoneKeyAtLatLng(lat, lng) {
+    if (!this.rainZoneGrid) return "hko";
+    const [west, south, east, north] = this.bounds;
+    if (lng < west || lng > east || lat < south || lat > north) return "hko";
+    const x = Math.min(this.rainZoneW - 1, Math.max(0, Math.round(((lng - west) / (east - west)) * (this.rainZoneW - 1))));
+    const y = Math.min(this.rainZoneH - 1, Math.max(0, Math.round(((north - lat) / (north - south)) * (this.rainZoneH - 1))));
+    return RAIN_ZONE_ID_TO_KEY[this.rainZoneGrid[y * this.rainZoneW + x]] || "hko";
+  }
+
   async ensurePluvial() {
-    if (this.pluvial) return this.pluvial;
-    if (!this.pluvialPromise) {
-      this.pluvialPromise = loadRasterPixels("./data/hk_pluvial_35m.png")
-        .then((res) => {
-          this.pluvial = res;
-          return res;
+    if (this.pluvMeta) return this.pluvMeta;
+    if (!this.pluvMetaPromise) {
+      this.pluvMetaPromise = fetch("./data/pluvial_2d_meta.json")
+        .then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        })
+        .then((meta) => {
+          this.pluvMeta = meta;
+          this.pluvial = meta;
+          return meta;
         })
         .catch((err) => {
-          console.warn("Pluvial raster load failed:", err);
-          this.pluvialPromise = null;
+          console.warn("Pluvial 2D meta load failed:", err);
+          this.pluvMetaPromise = null;
           return null;
         });
     }
-    return this.pluvialPromise;
+    return this.pluvMetaPromise;
+  }
+
+  _getBracketScenarios(hkoRainMmHr) {
+    const scns = this.pluvMeta?.scenarios;
+    if (!scns || scns.length === 0 || !hkoRainMmHr || hkoRainMmHr < 50) return null;
+    if (hkoRainMmHr <= scns[0].hkoRefMmHr) {
+      const w = Math.max(0, Math.min(1, (hkoRainMmHr - 45) / Math.max(1, scns[0].hkoRefMmHr - 45)));
+      return { s0: scns[0], s1: null, w };
+    }
+    for (let i = 0; i < scns.length - 1; i++) {
+      const a = scns[i], b = scns[i + 1];
+      if (hkoRainMmHr <= b.hkoRefMmHr) {
+        const w = (hkoRainMmHr - a.hkoRefMmHr) / Math.max(1e-6, b.hkoRefMmHr - a.hkoRefMmHr);
+        return { s0: a, s1: b, w };
+      }
+    }
+    const last = scns[scns.length - 1];
+    const scale = Math.min(1.5, hkoRainMmHr / Math.max(1, last.hkoRefMmHr));
+    return { s0: last, s1: null, w: scale };
+  }
+
+  async _ensurePluvRaster(scn) {
+    if (!scn) return null;
+    if (this.pluvCache.has(scn.id)) return this.pluvCache.get(scn.id);
+    if (!this.pluvPending.has(scn.id)) {
+      const p = loadRasterPixels(scn.url)
+        .then((res) => {
+          this.pluvCache.set(scn.id, res);
+          this.pluvPending.delete(scn.id);
+          return res;
+        })
+        .catch((err) => {
+          console.warn(`Failed to load pluvial 2D ${scn.id}:`, err);
+          this.pluvPending.delete(scn.id);
+          return null;
+        });
+      this.pluvPending.set(scn.id, p);
+    }
+    return this.pluvPending.get(scn.id);
+  }
+
+  async ensurePluvialForRain(hkoRainMmHr) {
+    const meta = await this.ensurePluvial();
+    if (!meta) return null;
+    const br = this._getBracketScenarios(hkoRainMmHr);
+    if (!br) return null;
+    const [r0, r1] = await Promise.all([
+      this._ensurePluvRaster(br.s0),
+      br.s1 ? this._ensurePluvRaster(br.s1) : Promise.resolve(null)
+    ]);
+    if (!r0) return null;
+    return { r0, r1, w: br.w, hasTwo: Boolean(br.s1 && r1) };
+  }
+
+  _evalPluvDepth(pack, pixIdx) {
+    const invScale = 1.0 / (this.pluvMeta?.encoding?.scalePerMeter || 50);
+    const p4 = pixIdx * 4;
+    const d0 = pack.r0.data[p4] * invScale;
+    let d;
+    if (pack.hasTwo) {
+      const d1 = pack.r1.data[p4] * invScale;
+      d = d0 * (1.0 - pack.w) + d1 * pack.w;
+    } else {
+      d = d0 * pack.w;
+    }
+    return d >= 0.15 ? Math.min(5.1, d) : 0;
   }
 
   /**
-   * Sample LiDAR pluvial (extreme rainfall ponding) risk at (lat, lng) for a given 1-hr design rainfall (mm/hr),
-   * plus detect Compound Flooding (high tide tailwater lock + extreme rainfall surcharge).
+   * Sample physical 35m 2D shallow-water pluvial flood depth (m) at (lat, lng),
+   * plus detect Compound Flooding (high tide tailwater lock + extreme rainfall).
    */
   samplePluvial(lat, lng, rainMmHr, coastalSample = null) {
-    if (!this.pluvial || !rainMmHr || rainMmHr < 50) {
-      return { score: 0, threshold: 256, severity: 0, isCompound: false };
+    const rainZoneKey = this.getRainZoneKeyAtLatLng(lat, lng);
+    if (!this.pluvMeta || !rainMmHr || rainMmHr < 50) {
+      return { depthM: 0, score: 0, threshold: 15, severity: 0, rainZoneKey, isCompound: false };
+    }
+    const br = this._getBracketScenarios(rainMmHr);
+    const r0 = br ? this.pluvCache.get(br.s0.id) : null;
+    const r1 = br?.s1 ? this.pluvCache.get(br.s1.id) : null;
+    if (!r0 || (br.s1 && !r1)) {
+      // Trigger lazy load in background
+      this.ensurePluvialForRain(rainMmHr);
+      return { depthM: 0, score: 0, threshold: 15, severity: 0, rainZoneKey, isCompound: false };
     }
     const [west, south, east, north] = this.bounds;
     if (lng < west || lng > east || lat < south || lat > north) {
-      return { score: 0, threshold: 256, severity: 0, isCompound: false };
+      return { depthM: 0, score: 0, threshold: 15, severity: 0, rainZoneKey, isCompound: false };
     }
 
-    const { width, height, data } = this.pluvial;
-    const cx = Math.min(
-      width - 1,
-      Math.max(0, Math.round(((lng - west) / (east - west)) * (width - 1)))
-    );
-    const cy = Math.min(
-      height - 1,
-      Math.max(0, Math.round(((north - lat) / (north - south)) * (height - 1)))
-    );
+    const pack = { r0, r1, w: br.w, hasTwo: Boolean(br.s1 && r1) };
+    const { width, height } = r0;
+    const cx = Math.min(width - 1, Math.max(0, Math.round(((lng - west) / (east - west)) * (width - 1))));
+    const cy = Math.min(height - 1, Math.max(0, Math.round(((north - lat) / (north - south)) * (height - 1))));
 
-    // Check immediate 3x3 (~105m) neighborhood peak so clicking a building edge still reflects its adjacent street gully
-    let maxScore = 0;
+    // Check immediate 3x3 (~105m) neighborhood max so clicking a building edge reflects adjacent street ponding
+    let maxD = 0;
     for (let dy = -1; dy <= 1; dy++) {
       const y = cy + dy;
       if (y < 0 || y >= height) continue;
       for (let dx = -1; dx <= 1; dx++) {
         const x = cx + dx;
         if (x < 0 || x >= width) continue;
-        const r = data[(y * width + x) * 4];
-        const weight = dx === 0 && dy === 0 ? 1.0 : 0.92;
-        const val = r * weight;
-        if (val > maxScore) maxScore = val;
+        const d = this._evalPluvDepth(pack, y * width + x);
+        if (d > maxD) maxD = d;
       }
     }
 
-    const threshold = rainMmToPluvialThreshold(rainMmHr);
     let severity = 0;
-    if (maxScore >= threshold + 55) severity = 3;
-    else if (maxScore >= threshold + 26) severity = 2;
-    else if (maxScore >= threshold) severity = 1;
+    if (maxD >= 0.60) severity = 3;
+    else if (maxD >= 0.30) severity = 2;
+    else if (maxD >= 0.15) severity = 1;
 
     const isCompound =
       severity >= 1 &&
@@ -442,9 +546,11 @@ export class HKLidarEngine {
       );
 
     return {
-      score: Math.round(maxScore),
-      threshold,
+      depthM: maxD,
+      score: Math.round(maxD * 100),
+      threshold: 15,
       severity,
+      rainZoneKey,
       isCompound
     };
   }
@@ -959,16 +1065,16 @@ export class HKLidarEngine {
 
   /**
    * Native MapLibre XYZ Raster Tile generator for `hkpluvial://{z}/{x}/{y}/{rain10}` protocol!
-   * Renders Hong Kong LiDAR D8 overland flow & topographic depression ponding dynamically
-   * driven by effective 1-hr design rainfall (mm/hr) including climate-change rainfall increase!
+   * Renders precomputed territory-wide 35m physical 2D shallow-water flood depths (Bates 2010,
+   * official DSD 4-zone rainfall Table 2a-2d + Table 9 MHHW one-way tailwater), hiding < 0.15 m.
    */
   async renderPluvialTilePng(z, x, y, rainMmHr) {
     if (!this.ready || !rainMmHr || rainMmHr < 50) {
       return this.getEmptyTileBuffer();
     }
 
-    const pluv = await this.ensurePluvial();
-    if (!pluv) return this.getEmptyTileBuffer();
+    const pack = await this.ensurePluvialForRain(rainMmHr);
+    if (!pack) return this.getEmptyTileBuffer();
 
     const [west, south, east, north] = this.bounds;
     const n = Math.pow(2, z);
@@ -984,16 +1090,11 @@ export class HKLidarEngine {
       return this.getEmptyTileBuffer();
     }
 
-    const threshold = rainMmToPluvialThreshold(rainMmHr);
-    const highCut = threshold + 26;
-    const sevCut = threshold + 55;
-
     const sz = 256;
     const u32 = new Uint32Array(sz * sz);
 
-    const pw = pluv.width;
-    const ph = pluv.height;
-    const pData = pluv.data;
+    const pw = pack.r0.width;
+    const ph = pack.r0.height;
     const hkSpanLng = east - west;
     const hkSpanLat = north - south;
 
@@ -1021,13 +1122,15 @@ export class HKLidarEngine {
 
       for (let px = 0; px < sz; px++) {
         if (!inX[px]) continue;
-        const score = pData[(pRow + pXs[px]) * 4];
-        if (score >= threshold) {
+        const d = this._evalPluvDepth(pack, pRow + pXs[px]);
+        if (d >= 0.15) {
           anyPainted = true;
           u32[outRow + px] =
-            score >= sevCut
+            d >= 1.2
               ? COL_PLUV_SEVERE
-              : score >= highCut
+              : d >= 0.6
+              ? COL_PLUV_DEEP
+              : d >= 0.3
               ? COL_PLUV_HIGH
               : COL_PLUV_MOD;
         }

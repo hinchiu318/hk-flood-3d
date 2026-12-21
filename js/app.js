@@ -1,6 +1,6 @@
-import { I18N } from "./i18n.js?v=28";
+import { I18N } from "./i18n.js?v=29";
 import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=22";
-import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=27";
+import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=29";
 import { searchHKAddress, searchLocalHKPlaces } from "./hk_search.js?v=22";
 import { initAnalytics, trackEvent } from "./analytics.js?v=22";
 import { downloadShareCard } from "./share_card.js?v=22";
@@ -10,7 +10,7 @@ import {
   renderRiskFrameToDataUrl,
   buildHydrographSvg,
   buildDepthScaleSvg
-} from "./mini_icm_controller.js?v=27";
+} from "./mini_icm_controller.js?v=29";
 
 const STYLES = {
   dark: "https://tiles.openfreemap.org/styles/dark",
@@ -212,16 +212,28 @@ function getMaxActiveWaterLevel() {
   return Math.max(lv.npqb, lv.tpk, lv.tbt, lv.taio);
 }
 
-function getEffectiveRainMmHr(year, scenario, returnPeriod) {
+function getEffectiveRainMmHr(year, scenario, returnPeriod, rainZoneKey = "hko") {
   const cd = state.climateData;
   if (!cd) return 0;
-  const base = Number(cd.base_rain_mm_hr?.[returnPeriod] || 0);
+  const zoneTable = cd.rainfall_zones?.[rainZoneKey]?.base_rain_mm_hr || cd.base_rain_mm_hr;
+  const base = Number(zoneTable?.[returnPeriod] ?? cd.base_rain_mm_hr?.[returnPeriod] ?? 0);
   if (base <= 0) return 0;
   const incPct =
     year === "present"
       ? 0
       : Number(cd.projections?.[year]?.[scenario]?.rainfall_inc_pct || 0);
   return base * (1 + incPct / 100.0);
+}
+
+function getActiveZoneRainMmHr(lat, lng) {
+  if (state.surgeMode !== "climate") return 0;
+  const zKey = lidar.getRainZoneKeyAtLatLng(lat, lng);
+  return getEffectiveRainMmHr(
+    state.climate.year,
+    state.climate.scenario,
+    state.climate.returnPeriod,
+    zKey
+  );
 }
 
 function getActiveRainMmHr() {
@@ -1766,17 +1778,20 @@ function clearMiniIcmOverlay() {
   refreshActiveInspector();
 }
 
-function getDefaultMiniIcmRain() {
+function getDefaultMiniIcmRain(lat = null, lng = null) {
   if (state.miniIcm.rainMmHr !== null) return state.miniIcm.rainMmHr;
-  const activeRain = getActiveRainMmHr();
-  return Math.round(Math.max(80, Math.min(260, activeRain >= 50 ? activeRain : 134)));
+  const activeRain =
+    lat !== null && lng !== null
+      ? getActiveZoneRainMmHr(lat, lng)
+      : getActiveRainMmHr();
+  return Math.round(Math.max(30, Math.min(260, activeRain >= 50 ? activeRain : 134)));
 }
 
 function buildMiniIcmCardHtml(lat, lng, isOcean) {
   const t = I18N[state.lang];
   const mi = state.miniIcm;
   const pinKey = `${lat.toFixed(5)},${lng.toFixed(5)}`;
-  const rainVal = getDefaultMiniIcmRain();
+  const rainVal = getDefaultMiniIcmRain(lat, lng);
   const drainVal = mi.drainMmHr;
   const isRunning = mi.status === "running";
   const hasMatchResult = mi.result && mi.pinKey === pinKey;
@@ -2069,7 +2084,7 @@ function bindMiniIcmCardEvents(body, lat, lng, tideMpd) {
     mi.progress = 2;
     mi.stage = "trace";
     mi.errorMsg = "";
-    const rainMmHr = getDefaultMiniIcmRain();
+    const rainMmHr = getDefaultMiniIcmRain(lat, lng);
     mi.rainMmHr = rainMmHr;
     refreshActiveInspector();
 
@@ -2198,17 +2213,32 @@ function buildRainImpactCardHtml(lat, lng, coastalSample) {
   }
 
   const pluv = lidar.samplePluvial(lat, lng, rainMm, coastalSample);
+  const zKey = pluv.rainZoneKey || lidar.getRainZoneKeyAtLatLng(lat, lng);
+  const zoneRainMm = getActiveZoneRainMmHr(lat, lng) || rainMm;
+  const zoneLabel = t.rainZoneLabels?.[zKey] || zKey;
   const sevColors = ["#34d399", "#fbbf24", "#fb923c", "#e879f9"];
   const statusColor = sevColors[pluv.severity] || "#34d399";
   const statusText = t.pluvialLevels[pluv.severity] || t.pluvialLevels[0];
+  const showPluvScale =
+    pluv.depthM >= 0.15 && !(coastalSample?.isFlooded && coastalSample.depthM >= pluv.depthM);
 
   return `
     <div class="info-card">
       <div class="info-label">${escapeHtml(t.fieldRainImpact)}</div>
       <div class="info-value" style="color:${statusColor};font-weight:600;">${escapeHtml(statusText)}</div>
       <div style="font-size:11px;color:var(--text-secondary);margin-top:5px;line-height:1.45;">
-        ${escapeHtml(t.rainIntensityLine(rainMm, incPct))}
+        ${escapeHtml(zoneLabel)} · ${escapeHtml(t.rainIntensityLine(zoneRainMm, incPct))}
       </div>
+      ${
+        pluv.depthM >= 0.15
+          ? `<div style="font-size:11.2px;color:#fbbf24;font-weight:600;margin-top:4px;">${escapeHtml(t.rainDepthLine(pluv.depthM))}</div>`
+          : ""
+      }
+      ${
+        showPluvScale
+          ? `<div class="depth-scale-wrap">${buildDepthScaleSvg({ pointDepthM: pluv.depthM, lang: state.lang })}</div>`
+          : ""
+      }
       ${
         pluv.isCompound
           ? `<div class="compound-banner">${escapeHtml(t.compoundAlert)}</div>`
@@ -2234,8 +2264,10 @@ function buildClimateTimelineHtml(lat, lng) {
           : cd.projections?.[yr]?.[scenario]?.[bound]?.levels?.[returnPeriod];
       if (!levels) return "";
       const s = lidar.sample(lat, lng, levels);
-      const rainMm = getEffectiveRainMmHr(yr, scenario, returnPeriod);
-      const pluv = lidar.samplePluvial(lat, lng, rainMm, s);
+      const zKey = lidar.getRainZoneKeyAtLatLng(lat, lng);
+      const rainMmHko = getEffectiveRainMmHr(yr, scenario, returnPeriod, "hko");
+      const rainMm = getEffectiveRainMmHr(yr, scenario, returnPeriod, zKey);
+      const pluv = lidar.samplePluvial(lat, lng, rainMmHko, s);
       const yrLabel = yr === "present" ? t.climateYearPresent : yr;
       const isCur = state.surgeMode === "climate" && yr === activeYear;
       let impactHtml = `<span class="tl-pill-safe">${escapeHtml(t.timelineSafe)}</span>`;
@@ -2243,8 +2275,8 @@ function buildClimateTimelineHtml(lat, lng) {
         impactHtml = `<span style="color:var(--text-muted);font-size:11px;">${escapeHtml(t.timelineOcean)}</span>`;
       } else if (s.isFlooded) {
         impactHtml = `<span class="tl-pill-flood">${escapeHtml(t.timelineDepth(s.depthM))}</span>`;
-      } else if (pluv.severity >= 2) {
-        impactHtml = `<span class="tl-pill-flood" style="background:rgba(249,115,22,0.18);color:#fb923c;">${escapeHtml(t.depthRainChip)}</span>`;
+      } else if (pluv.depthM >= 0.15) {
+        impactHtml = `<span class="tl-pill-flood" style="background:rgba(249,115,22,0.18);color:#fb923c;">${escapeHtml(t.depthRainChip)} ~${pluv.depthM.toFixed(2)}m</span>`;
       }
       const lvVal = s ? `+${s.waterLevelMpd.toFixed(2)}m` : "--";
       const rainVal = rainMm > 0 ? `${Math.round(rainMm)}mm` : "—";

@@ -71,15 +71,25 @@ INTERCEPTOR_LINES = [
     [(22.394, 114.000), (22.387, 114.012)],
 ]
 
-# 6 Representative Territory-Wide Scenarios
+# 13 Horizon-Matched Territory-Wide Scenarios
 # rain_4z order: [HKO HQ (0), Tai Mo Shan (1), West Lantau (2), North District (3)]
 SCENARIOS = [
-    {"id": "rp2",         "label": "Present 2-yr",            "hko_ref_mm": 72.5,  "rain_4z": [72.5, 80.5, 78.6, 62.0],    "slr_m": 0.00},
-    {"id": "rp10",        "label": "Present 10-yr",           "hko_ref_mm": 107.0, "rain_4z": [107.0, 116.0, 113.0, 86.1], "slr_m": 0.00},
-    {"id": "rp50",        "label": "Present 50-yr",           "hko_ref_mm": 134.0, "rain_4z": [134.0, 142.0, 138.0, 104.0],"slr_m": 0.00},
-    {"id": "rp200",       "label": "Present 200-yr",          "hko_ref_mm": 155.0, "rain_4z": [155.0, 162.0, 157.0, 118.0],"slr_m": 0.00},
-    {"id": "y2050_rp200", "label": "2050 SSP2-4.5 200-yr",    "hko_ref_mm": 172.2, "rain_4z": [172.2, 180.0, 174.4, 131.1],"slr_m": 0.20},
-    {"id": "y2100_rp200", "label": "2100 SSP5-8.5 200-yr",    "hko_ref_mm": 208.2, "rain_4z": [208.2, 217.6, 210.9, 158.5],"slr_m": 0.78},
+    # Present baseline (SLR = 0.00 m)
+    {"id": "rp2",                "horizon": "present", "label": "Present 2-yr",            "hko_ref_mm": 72.5,  "rain_4z": [72.5,  80.5,  78.6,  62.0],  "slr_m": 0.00},
+    {"id": "rp10",               "horizon": "present", "label": "Present 10-yr",           "hko_ref_mm": 107.0, "rain_4z": [107.0, 116.0, 113.0, 86.1],  "slr_m": 0.00},
+    {"id": "rp50",               "horizon": "present", "label": "Present 50-yr",           "hko_ref_mm": 134.0, "rain_4z": [134.0, 142.0, 138.0, 104.0], "slr_m": 0.00},
+    {"id": "rp200",              "horizon": "present", "label": "Present 200-yr",          "hko_ref_mm": 155.0, "rain_4z": [155.0, 162.0, 157.0, 118.0], "slr_m": 0.00},
+    # 2050 Mid-Century (SLR = +0.20 m, SSP2-4.5 +11.1%)
+    {"id": "y2050_rp2",          "horizon": "2050",    "label": "2050 SSP2-4.5 2-yr",      "hko_ref_mm": 80.5,  "rain_4z": [80.5,  89.4,  87.3,  68.9],  "slr_m": 0.20},
+    {"id": "y2050_rp10",         "horizon": "2050",    "label": "2050 SSP2-4.5 10-yr",     "hko_ref_mm": 118.9, "rain_4z": [118.9, 128.9, 125.5, 95.7],  "slr_m": 0.20},
+    {"id": "y2050_rp50",         "horizon": "2050",    "label": "2050 SSP2-4.5 50-yr",     "hko_ref_mm": 148.9, "rain_4z": [148.9, 157.8, 153.3, 115.5], "slr_m": 0.20},
+    {"id": "y2050_rp200",        "horizon": "2050",    "label": "2050 SSP2-4.5 200-yr",    "hko_ref_mm": 172.2, "rain_4z": [172.2, 180.0, 174.4, 131.1], "slr_m": 0.20},
+    # 2100 End-Century (SLR = +0.56 m SSP2-4.5 +16.6%; SLR = +0.78 m SSP5-8.5 +34.3%)
+    {"id": "y2100_rp2",          "horizon": "2100",    "label": "2100 SSP2-4.5 2-yr",      "hko_ref_mm": 84.5,  "rain_4z": [84.5,  93.9,  91.6,  72.3],  "slr_m": 0.56},
+    {"id": "y2100_rp10",         "horizon": "2100",    "label": "2100 SSP2-4.5 10-yr",     "hko_ref_mm": 124.8, "rain_4z": [124.8, 135.3, 131.8, 100.4], "slr_m": 0.56},
+    {"id": "y2100_rp50",         "horizon": "2100",    "label": "2100 SSP2-4.5 50-yr",     "hko_ref_mm": 156.2, "rain_4z": [156.2, 165.6, 160.9, 121.3], "slr_m": 0.56},
+    {"id": "y2100_rp200_ssp245", "horizon": "2100",    "label": "2100 SSP2-4.5 200-yr",    "hko_ref_mm": 180.7, "rain_4z": [180.7, 188.9, 183.1, 137.6], "slr_m": 0.56},
+    {"id": "y2100_rp200",        "horizon": "2100",    "label": "2100 SSP5-8.5 200-yr",    "hko_ref_mm": 208.2, "rain_4z": [208.2, 217.6, 210.9, 158.5], "slr_m": 0.78},
 ]
 
 LANDMARKS = [
@@ -212,10 +222,10 @@ def run_one_scenario(scn):
     land = lod1[:, :, 2] > 0
 
     rain_zones = np.array(Image.open(RAIN_ZONES_PATH).convert("L"), dtype=np.uint8)
-    tide_img = Image.open(TIDE_ZONES_PATH).convert("L")
+    tide_img = Image.open(TIDE_ZONES_PATH).convert("RGB")
     if tide_img.size != (w, h):
         tide_img = tide_img.resize((w, h), Image.NEAREST)
-    tide_zones = np.array(tide_img, dtype=np.uint8)
+    tide_zones = np.array(tide_img, dtype=np.uint8)[:, :, 0]
     tide_zones = np.clip(tide_zones, 0, len(MHHW_BY_ZONE_ID) - 1)
     cell_tide = MHHW_BY_ZONE_ID[tide_zones] + np.float32(slr_m)
     cell_rain_total = rain_4z[np.clip(rain_zones, 0, 3)]
@@ -422,6 +432,7 @@ def run_one_scenario(scn):
     elapsed = time.perf_counter() - t0
     return {
         "id": sid,
+        "horizon": scn["horizon"],
         "label": scn["label"],
         "url": f"./data/pluvial_2d/pluv2d_{sid}.png",
         "hkoRefMmHr": scn["hko_ref_mm"],
@@ -463,8 +474,8 @@ def main():
     total_kb = sum(r["fileBytes"] for r in results) / 1024.0
 
     meta = {
-        "version": 1,
-        "method": "Bates et al. (2010) 2D local-inertial SWE on LandsD 35m LiDAR DTM",
+        "version": 2,
+        "method": "Bates et al. (2010) 2D local-inertial SWE on LandsD 35m LiDAR DTM (.NET 8 exact parity)",
         "rainfallSource": "HK DSD SDM Corr. No. 1/2024 (Tables 2a/2d) & SDM 2018 (Tables 2b/2c), 4-zone Fig. 3",
         "tailwaterSource": "HK DSD SDM Corr. No. 1/2022 Table 9 MHHW (NP/QB 2.01, TPK 2.02, TBT 2.32, Tai O 2.13 mPD) + SLR, one-way outfall",
         "encoding": {"minShownM": 0.15, "scalePerMeter": 50, "maxEncodedM": 5.10, "zeroBelow": 0.15},

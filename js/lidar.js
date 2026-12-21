@@ -424,9 +424,15 @@ export class HKLidarEngine {
     return this.pluvMetaPromise;
   }
 
-  _getBracketScenarios(hkoRainMmHr) {
-    const scns = this.pluvMeta?.scenarios;
-    if (!scns || scns.length === 0 || !hkoRainMmHr || hkoRainMmHr < 50) return null;
+  _getBracketScenarios(hkoRainMmHr, horizon = null) {
+    const allScns = this.pluvMeta?.scenarios;
+    if (!allScns || allScns.length === 0 || !hkoRainMmHr || hkoRainMmHr < 50) return null;
+    let scns = allScns;
+    if (horizon) {
+      const matched = allScns.filter((s) => s.horizon === horizon);
+      if (matched.length > 0) scns = matched;
+    }
+    scns = scns.slice().sort((a, b) => a.hkoRefMmHr - b.hkoRefMmHr);
     if (hkoRainMmHr <= scns[0].hkoRefMmHr) {
       const w = Math.max(0, Math.min(1, (hkoRainMmHr - 45) / Math.max(1, scns[0].hkoRefMmHr - 45)));
       return { s0: scns[0], s1: null, w };
@@ -463,10 +469,10 @@ export class HKLidarEngine {
     return this.pluvPending.get(scn.id);
   }
 
-  async ensurePluvialForRain(hkoRainMmHr) {
+  async ensurePluvialForRain(hkoRainMmHr, horizon = null) {
     const meta = await this.ensurePluvial();
     if (!meta) return null;
-    const br = this._getBracketScenarios(hkoRainMmHr);
+    const br = this._getBracketScenarios(hkoRainMmHr, horizon);
     if (!br) return null;
     const [r0, r1] = await Promise.all([
       this._ensurePluvRaster(br.s0),
@@ -494,17 +500,17 @@ export class HKLidarEngine {
    * Sample physical 35m 2D shallow-water pluvial flood depth (m) at (lat, lng),
    * plus detect Compound Flooding (high tide tailwater lock + extreme rainfall).
    */
-  samplePluvial(lat, lng, rainMmHr, coastalSample = null) {
+  samplePluvial(lat, lng, rainMmHr, coastalSample = null, horizon = null) {
     const rainZoneKey = this.getRainZoneKeyAtLatLng(lat, lng);
     if (!this.pluvMeta || !rainMmHr || rainMmHr < 50) {
       return { depthM: 0, score: 0, threshold: 15, severity: 0, rainZoneKey, isCompound: false };
     }
-    const br = this._getBracketScenarios(rainMmHr);
+    const br = this._getBracketScenarios(rainMmHr, horizon);
     const r0 = br ? this.pluvCache.get(br.s0.id) : null;
     const r1 = br?.s1 ? this.pluvCache.get(br.s1.id) : null;
     if (!r0 || (br.s1 && !r1)) {
       // Trigger lazy load in background
-      this.ensurePluvialForRain(rainMmHr);
+      this.ensurePluvialForRain(rainMmHr, horizon);
       return { depthM: 0, score: 0, threshold: 15, severity: 0, rainZoneKey, isCompound: false };
     }
     const [west, south, east, north] = this.bounds;
@@ -1064,16 +1070,16 @@ export class HKLidarEngine {
   }
 
   /**
-   * Native MapLibre XYZ Raster Tile generator for `hkpluvial://{z}/{x}/{y}/{rain10}` protocol!
+   * Native MapLibre XYZ Raster Tile generator for `hkpluvial://{z}/{x}/{y}/{horizon}/{rain10}` protocol!
    * Renders precomputed territory-wide 35m physical 2D shallow-water flood depths (Bates 2010,
-   * official DSD 4-zone rainfall Table 2a-2d + Table 9 MHHW one-way tailwater), hiding < 0.15 m.
+   * horizon-matched official DSD 4-zone rainfall Table 2a-2d + Table 9 MHHW+SLR one-way tailwater), hiding < 0.15 m.
    */
-  async renderPluvialTilePng(z, x, y, rainMmHr) {
+  async renderPluvialTilePng(z, x, y, rainMmHr, horizon = null) {
     if (!this.ready || !rainMmHr || rainMmHr < 50) {
       return this.getEmptyTileBuffer();
     }
 
-    const pack = await this.ensurePluvialForRain(rainMmHr);
+    const pack = await this.ensurePluvialForRain(rainMmHr, horizon);
     if (!pack) return this.getEmptyTileBuffer();
 
     const [west, south, east, north] = this.bounds;

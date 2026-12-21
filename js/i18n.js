@@ -13,10 +13,11 @@ export const I18N = {
     searchNoResult: "找不到相符地點，請輸入屋苑、街道或地區名稱。",
     badgeCustomSpot: "自選位置・個人水浸風險檢查",
     customSpotDefaultName: "自選地圖位置",
-    timelineTableTitle: "2030–2100 氣候推算水深對比",
+    timelineTableTitle: "現況・2050・2100 氣候推算對比",
     timelineColYear: "年份",
-    timelineColTide: "該區水位",
+    timelineColTide: "風暴潮水位",
     timelineColDepth: "預計影響",
+    timelineFootnote: "註：暴雨積水以各年份 MHHW＋SLR 單向尾水計算；風暴潮水深以該站極端水位計算。",
     timelineSafe: "高於水位",
     timelineOcean: "海面 / 河道",
     timelineDepth: (d) => `水深 ~${d.toFixed(2)}m`,
@@ -43,7 +44,7 @@ export const I18N = {
         : `位置高程 ${elevStr}；最近風險點「${name}」約 ${distKm.toFixed(1)} 公里。`,
     layerTitle: "3D LiDAR 與渠務署圖層",
     layerLidarFlood: "LiDAR 海岸風暴潮模擬層",
-    layerPluvial: "LiDAR 極端暴雨內澇潛勢層",
+    layerPluvial: "LiDAR 2D 極端暴雨模擬層",
     layerCoastal: "渠務署・沿岸低窪／當風區 (26)",
     layerWorks: "渠務署・進行中排水工程地點 (16)",
     layerBlockage: "渠務署・容易淤塞地點 (239)",
@@ -60,8 +61,14 @@ export const I18N = {
     surgeTitle: "氣候海平面與重現期模擬",
     modeClimate: "氣候推算",
     modeCustom: "自訂 mPD",
-    climateYearLabel: "推算年份 (IPCC AR6)",
+    climateYearLabel: "推算年份（DSD 基準：IPCC AR6）",
     climateYearPresent: "現況",
+    climateYearLabels: { present: "現況", "2050": "2050 世紀中", "2100": "2100 世紀末" },
+    climateStationNote: "🔵 藍色風暴潮圖層｜四站極端海平面（SLR＋風暴潮）",
+    climatePluvialNote: (slrM, isDry) =>
+      isDry
+        ? "🟠 橙色 2D 暴雨層：正常大潮情景無降雨"
+        : `🟠 橙色 35m 暴雨層尾水：日常高潮 MHHW${slrM > 0 ? ` + ${slrM.toFixed(2)}m SLR` : "（現況）"}（非上列極端風暴潮；複合模擬請用 MiniICM 2D）`,
     climateSspLabel: "排放情景",
     sspSub: { "SSP2-4.5": "中等暖化", "SSP5-8.5": "高排放" },
     climateBoundLabel: "推算值",
@@ -100,6 +107,8 @@ export const I18N = {
       wlantau: "大嶼山西區 (Table 2c)",
       ndist: "北區 (Table 2d)"
     },
+    rainTailwaterLine: (mhhwMpd, slrM, gaugeName) =>
+      `排水口尾水邊界：MHHW${slrM > 0 ? ` + SLR (+${slrM.toFixed(2)}m)` : ""} = +${mhhwMpd.toFixed(2)} mPD（${gaugeName}，單向排海）`,
     rainDepthLine: (d) => `全港 35m 物理 2D 預計積水：約 ${d.toFixed(2)} m`,
     rainIntensityLine: (mm, incPct) =>
       `推算 1 小時雨量：${mm.toFixed(0)} mm/hr${incPct > 0 ? `（較現況 +${incPct.toFixed(1)}%）` : "（現況基準）"}${mm >= 158.1 ? " · 超越2023世紀黑雨 (158.1mm)" : mm >= 70 ? ` · 約 ${(mm / 70).toFixed(1)}× 黑雨` : ""}`,
@@ -159,8 +168,8 @@ export const I18N = {
     lidarDry: (mpd) => `高於 +${mpd.toFixed(2)} mPD 水位（未受海岸倒灌）`,
     lidarFlooded: (depth) => `⚠️ 海岸連通低窪區・預計水深約 ${depth.toFixed(2)} 米`,
     lidarOff: "請於左側選擇氣候推算年份／重現期或拖動水位滑桿",
-    inspectorGaugeMeta: (gaugeName, mpd, summary, rainInc) =>
-      `適用潮汐站：${gaugeName}（+${mpd.toFixed(2)} mPD）｜${summary}${rainInc > 0 ? `｜極端降雨 +${rainInc.toFixed(1)}%` : ""}`,
+    inspectorGaugeMeta: (gaugeName, mpd, summary) =>
+      `適用潮汐站：${gaugeName}（極端風暴潮 +${mpd.toFixed(2)} mPD）｜${summary}`,
     cursorElevLabel: "LiDAR 高程",
     cursorOcean: "海面 / 河道",
     cursorFloodedTag: (d) => `水深 ~${d.toFixed(1)}m`,
@@ -213,7 +222,7 @@ export const I18N = {
     donateFpsCopied: "已複製！",
     donateSetupTitle: "收款方式設定中",
     donateSetupHint: "網站管理員可於 data/donate.json 填入 PayMe 連結、轉數快 FPS ID、Buy Me a Coffee 連結或放入收款 QR 碼圖片（如 ./data/donate_qr.png），儲存後即會於此顯示。",
-    rainAssumptionNote: "假設：全港 35m 物理 2D 淺水波預計算（Bates 2010 · 渠務署 SDM 官方 4 區雨量 Table 2a–2d · Table 9 MHHW 單向尾水頂托 · 山坡 SCS-CN=72 · 市區去水 30 mm/h · 截洪隧道攔截 · <15cm 不顯示）。2100 年屬維持現有基建下之壓力測試（Do-Nothing Baseline）。",
+    rainAssumptionNote: "假設：全港 35m 物理 2D 淺水波預計算（13 場按現況/2050/2100 分組 · Bates 2010 · 渠務署 SDM 官方 4 區雨量 Table 2a–2d · Table 9 MHHW+SLR 單向尾水 · 山坡 SCS-CN=72 · 市區去水 30 mm/h · 截洪隧道攔截 · <15cm 不顯示）。2100 年屬維持現有基建下之壓力測試（Do-Nothing Baseline）。",
     inquiryBtn: "講座 / 查詢",
     inquiryMobileBtn: "查詢",
     inquiryModalTitle: "關於作者・講座／工作坊／顧問查詢",
@@ -248,14 +257,14 @@ export const I18N = {
     modalCanList: [
       "呈現全港 5 米官方 LiDAR 地形高程（mPD）及低窪海岸連通範圍。",
       "同步套用 4 個潮汐站流域推算（現況至 2100 年、正常大潮至 200 年一遇）。",
-      "以地形匯流（D8/TWI）篩查內陸極端暴雨積水潛勢及高潮頂托複合風險。",
+      "以全港 35m 物理 2D 淺水波（SDM 4 區降雨 Table 2a–2d ＋ Table 9 MHHW 尾水）及點擊式 MiniICM 2D（~10m 建築物繞流）評估暴雨積水深度、DEFRA HR 風險及高潮頂托。",
       "整合渠務署三大官方易水浸地點、歷史重大水浸實錄與天文台實時警告、雨量及潮位。"
     ],
     modalCannotTitle: "本模型做唔到啲乜",
     modalCannotList: [
-      "并非 1D/2D 地下雨水渠網水力模擬，未計入渠管直徑、箱形暗渠及蓄洪池（如大坑東、跑馬地）實時排洪。",
+      "並非 1D/2D 地下雨水渠網水力模擬，公開渠圖無管徑與渠底高程，未計入箱形暗渠及蓄洪池（如大坑東、跑馬地）實時排洪（僅以等效去水率 mm/h 近似）。",
       "未計入個別屋苑擋水板、防浪牆細節、抽水站效能、動態潮波演算或越堤巨浪衝擊。",
-      "暴雨積水色塊屬相對地形潛勢篩查，不代表準確淹浸水深或官方水浸預測。",
+      "全港 35m 暴雨層與 MiniICM 2D 屬公眾篩查級物理水深估算（<150 mm 不顯示），2100 年屬維持現有基建之壓力測試，不代表官方水浸預測。",
       "不能取代法定水浸影響評估（DIA）、保險核保或專業工程簽核報告。"
     ],
     modalTitle: "方法說明、免責聲明與數據來源",
@@ -263,7 +272,7 @@ export const I18N = {
     printGeneratedAt: "報告產生日期",
     printScenarioLabel: "篩查情景",
     printNearestTitle: "附近最近渠務署／歷史水浸點",
-    printMethodNote: "公開數據與方法備註：本報告結合地政總署 5m LiDAR DTM、渠務署三大易水浸地點、天文台開放氣象／潮汐數據及氣候推算情景。暴雨層屬 35m LiDAR 地形潛勢篩查，並非地下渠網水力模擬。",
+    printMethodNote: "公開數據與方法備註：本報告結合地政總署 5m LiDAR DTM、渠務署三大易水浸地點、天文台開放數據、SDM 4 區降雨（Table 2a–2d）及全港 35m 物理 2D 淺水波預計算（<150 mm 不顯示；未含 1D 地下渠網管徑與蓄洪池）。",
     legendHistorical: "歷史重大水浸實錄",
     miniIcmTitle: "集水區追蹤與 2D 淺水波即時模擬",
     miniIcmBadge: "MiniICM 2D",
@@ -289,6 +298,13 @@ export const I18N = {
       { v: 50, label: "良好新渠 50" }
     ],
     miniIcmDrainHint: "代表街道地下雨水渠每小時可排走的雨水（0＝模擬渠口淤塞；一般市區約 30–50 mm/h，超過便會開始路面積水）。",
+    miniIcmTideLabel: "出海口潮位邊界",
+    miniIcmTideModes: { mhhw: "日常高潮", sdm11: "SDM Table 11", surge: "極端風暴潮" },
+    miniIcmTideHints: {
+      mhhw: (mpd) => `日常高潮 MHHW+SLR（+${mpd.toFixed(2)} mPD）：與全港 35m 暴雨層一致，適合評估純暴雨排水。`,
+      sdm11: (mpd, pairRp) => `渠務署 SDM Table 11 Case I（配 ${pairRp} 年海平面 +${mpd.toFixed(2)} mPD）：官方工程設計河海組合標準。`,
+      surge: (mpd) => `極端風暴潮複合（+${mpd.toFixed(2)} mPD）：同時套用左側極端風暴潮水位，屬最嚴峻壓力測試。`
+    },
     miniIcmRunBtn: "▶ 追蹤集水區並模擬",
     miniIcmRunningBtn: "正在計算…",
     miniIcmClearBtn: "✕ 清除",
@@ -309,24 +325,24 @@ export const I18N = {
     miniIcmPauseBtn: "⏸ 暫停",
     miniIcmPeakBtn: "峰值水深",
     miniIcmHydroLegend: "青線：此點水深 · 橙虛線：區內峰值 · 藍柱：暴雨強度",
-    miniIcmPluvialDimmed: "已自動淡化全港 35m 暴雨篩查層，避免與 MiniICM 2D 水深圖層重疊（按「清除」即恢復）。",
+    miniIcmPluvialDimmed: "已自動淡化全港 35m 暴雨圖層，避免與 MiniICM 2D 水深圖層重疊（按「清除」即恢復）。",
     miniIcmAssumptionsTitle: "ℹ️ MiniICM 2D 模型假設與限制（點擊展開）",
     miniIcmAssumptionsList: [
       "【雙層暴雨架構】第一層全港 35m 暴雨圖層已全面升級為物理 2D 淺水波預計算（採用渠務署 SDM 官方 4 區雨量 Table 2a–2d 及 Table 9 MHHW 尾水）；MiniICM 2D 則於點擊後按需計算 ~10m 高解像街道水深、建築物繞流、雙向風暴潮複合模擬與 DEFRA HR 風險分級。",
       "【2D 淺水波與建築物阻擋】於地政總署 LiDAR 地形（LOD2 約 10m 或 LOD1 約 35m，上限 ≤22,500 格）求解 Bates et al. (2010) 局部慣性淺水波方程；收緊集水點貼齊範圍（±35m、高差 ±1.5m）避免吸錯隔籬河道；支援 OpenFreeMap 建築物多邊形光柵化阻擋水流，並以正水深通量限制確保體積守恆。",
       "【截洪隧道、外部支流頂托與靜水潮位】已於 D8 建圖加入港島西、荔枝角、荃灣 3 條主要雨水排放隧道及大潭／城門／大欖山邊截洪溝（≥45 mPD 攔截上游山洪）；自動偵測並注入下游外部大支流歷線（模擬大河匯流頂托，主河道走廊加闊至 ±2 格）；海岸連通低地於 t=0 靜水預充至潮位（消除起動流速尖峰）。",
-      "【Urban/Rural 分離徑流與空間糙率】自動按高程（≥25 mPD）或坡度（≥0.10）區分市區平地（Manning n=0.025、初損 1mm、逕流係數 0.85 扣除渠網收水）與天然山坡（Manning n=0.070、SCS-CN 入滲 CN=72、Ia=0.05S），減少山坡徑流高估；「局部高解像」模式的上游山坡匯流採用渠務署 SDM Bransby-Williams 集流時間。",
+      "【Urban/Rural 分離徑流與空間糙率】自動按高程（≥25 mPD）或坡度（≥0.10）區分市區平地（Manning n=0.025、初損 1mm、逕流係數 0.85 扣除渠網收水）與天然山坡（Manning n=0.070、SCS-CN 入滲 CN=72、Ia=0.05S），減少山坡徑流高估；「附近街道（1.2公里）」模式的上游山坡匯流採用渠務署 SDM Bransby-Williams 集流時間。",
       "【雙向海岸風暴潮與風險分級】海岸邊界採用雙向堰流方程：低潮時讓陸地積水排海，高潮／風暴潮（mPD 高於沿岸地面）時允許海水湧入低窪區，實現暴雨＋潮汐複合模擬。風險分級按 DEFRA HR 指標 h×(v+0.5) 劃分：低 <0.75、中 0.75–1.25、高 1.25–2.0、極高 ≥2.0。",
-      "【未計項目及用途限制】地下雨水渠管（參考圖層）並無作 1D 管網水力演算，僅以「地下渠網扣減 (mm/hr)」滑桿近似收水能力；未模擬個別管徑與渠底高程、地下蓄洪池、抽水站、截洪道及微細路緣／擋水牆；僅供公眾防災篩查參考，不適用於工程設計或排洪影響評估（DIA）。"
+      "【未計項目及用途限制】地下雨水渠管（參考圖層）並無作 1D 管網水力演算，僅以「地下雨水渠去水能力 (mm/h)」滑桿近似收水能力（水深 <150 mm 不顯示）；未模擬個別管徑與渠底高程、地下蓄洪池、抽水站、微細路緣／擋水牆；僅供公眾防災篩查參考，不適用於工程設計或排洪影響評估（DIA）。"
     ],
     miniIcmNote: "假設：MiniICM 2D（Urban/Rural SCS-CN=72 · n=0.025/0.070 · 建築物阻擋 · 雙向海岸潮位 · DEFRA HR 風險分級 · 90 分鐘暴雨＋退水 · <150mm 不顯示）。",
     modalAssumptionsTitle: "核心模型假設與使用限制（請細閱）",
     modalAssumptions: [
       "【海岸風暴潮模擬】以地政總署 5m 數碼地形（LiDAR DTM）進行「海岸連通靜態淹浸（Bathtub）」與河道橋樑穿通估算，並套用 4 個官方潮汐站流域分區（NP/QB、TPK、TBT、大澳）。模型未計入微細防浪牆、擋水板、抽水站實時效能、動態潮波演算及越堤海浪。",
-      "【第一層：全港 35m 物理 2D 暴雨內澇層】已由舊版 D8/TWI 經驗指數全面升級為 Bates et al. (2010) 2D 局部慣性淺水波預計算（6 場代表情景：現況 2/10/50/200 年 ＋ 2050/2100 年 200 年，中間重現期線性內插，質量誤差 0.00%）。採用渠務署《雨水排放系統手冊》(SDM Corr. 1/2024 & SDM 2018) 官方 4 區降雨（天文台總部 Table 2a、大帽山 Table 2b、大嶼山西 Table 2c、北區 Table 2d）、Corr. 1/2022 Table 9 四站 MHHW 單向尾水頂托、3 條主要截洪隧道及截洪溝、山坡 SCS-CN=72 入滲與市區 30 mm/h 等效排水；< 150 mm 不顯示。2100 年結果屬維持現有基建不升級下之氣候壓力測試（Do-Nothing Baseline）。",
+      "【第一層：全港 35m 物理 2D 暴雨內澇層】已由舊版 D8/TWI 經驗指數全面升級為 Bates et al. (2010) 2D 局部慣性淺水波預計算（13 場按現況／2050／2100 分組：現況與 2050 各 2/10/50/200 年、2100 為 2/10/50 年＋SSP2-4.5/SSP5-8.5 兩場 200 年，中間重現期於該年份內線性內插，質量誤差 0.00%）。採用渠務署《雨水排放系統手冊》(SDM Corr. 1/2024 & SDM 2018) 官方 4 區降雨（Table 2a–2d）、各年份對應之 Corr. 1/2022 Table 9 四站 MHHW＋SLR 單向尾水頂托、3 條主要截洪隧道及截洪溝、山坡 SCS-CN=72 入滲與市區 30 mm/h 等效排水；< 150 mm 不顯示。2100 年結果屬維持現有基建不升級下之氣候壓力測試（Do-Nothing Baseline）。",
       "【非地下渠網 1D 管網水力模擬】雖然地表已採用 2D 淺水波，但地下雨水渠管（參考圖層）並無作 1D 管網水力演算（公開渠圖無管徑與渠底高程），僅以均勻等效去水率（30 mm/h）近似，未計入個別蓄洪池（如大坑東、跑馬地）及抽水站實時效能。",
-      "【第二層即時 2D 模擬（MiniICM 2D v26）】於瀏覽器 Web Worker 先以 35m LiDAR D8 追蹤上游集水區（已納入港島西、荔枝角及荃灣 3 條雨水排放隧道與大潭／城門／大欖山邊截洪溝 ≥45 mPD 攔截）及外部下游大支流匯流頂托，再於有界限網格（≤22,500 格，約 10–35m）求解 Bates (2010) 2D 淺水波方程，結合 Urban/Rural 分離徑流（山坡 SCS-CN=72, Ia=0.05S）、空間糙率（n=0.025/0.070）、OpenFreeMap 建築物阻擋、雙向海岸風暴潮與靜水預充初值及 DEFRA HR 風險分級。顯示期間自動淡化全港 35m 靜態篩查層。",
-      "【複合水浸提示】當地點同時位於暴雨匯水潛勢區且地面高程低於或接近「該區推算海平面 + 1.5 米」時，會標記高潮頂托排水（Tide-locking）複合風險。",
+      "【第二層即時 2D 模擬（MiniICM 2D）】於瀏覽器 Web Worker 先以 35m LiDAR D8 追蹤上游集水區（已納入港島西、荔枝角及荃灣 3 條雨水排放隧道與大潭／城門／大欖山邊截洪溝 ≥45 mPD 攔截）及外部下游大支流匯流頂托，再於有界限網格（≤22,500 格，約 10–35m）求解 Bates (2010) 2D 淺水波方程，支援 3 種出海口潮位邊界（日常 MHHW+SLR／SDM Table 11 設計組合／左側極端風暴潮複合）、SDM 4 區預設雨量、Urban/Rural 分離徑流（山坡 SCS-CN=72, Ia=0.05S）、空間糙率（n=0.025/0.070）、OpenFreeMap 建築物阻擋、雙向海岸潮位與靜水預充初值及 DEFRA HR 風險分級（<150 mm 不顯示）。顯示期間自動淡化全港 35m 暴雨圖層。",
+      "【複合水浸提示】當地點同時位於暴雨積水區（≥ 150 mm）且地面高程低於或接近「該區推算海平面 + 1.5 米」時，會標記高潮頂托排水（Tide-locking）複合風險。",
       "【雨水渠管參考圖層】可選的雨水渠管圖層只將渠務署公開渠圖記錄（經 CSDI 發布，與地政總署 GeoInfo Map 所示相同）中的雨水渠管、多管、雨水箱形暗渠／隧道及雨水沙井幾何疊加於地圖上，只供參考位置；不包括污水及合流渠，不含管徑、坡度或流量計算，亦不會改變暴雨內澇潛勢層的計算結果。",
       "【高程與潮位基準】所有地形與推算海平面均以香港主水平基準（mPD）計量；天文台開放數據今日天文潮（原為海圖基準 mCD）已換算為 mPD（mPD = mCD − 0.146），且僅為天文潮預測（未含即時風暴潮增水）。"
     ],
@@ -343,7 +359,7 @@ export const I18N = {
     modalSourcesTitle: "官方數據來源與連結",
     modalSources: [
       "地政總署（LandsD）全港 5 米網格數碼地形模型（Whole_HK_DTM_5m，香港主水平基準 mPD）——驅動 3D 立體地形、多精度海岸水文連通模擬及實時高程查詢。",
-      "香港氣候變化海平面及極端風暴潮推算（IPCC AR6 SSP2-4.5／SSP5-8.5，CE77/2021 (DS) 研究）：涵蓋現況、2030、2050、2070 及 2100 年，北角／鰂魚涌、大埔滘、尖鼻咀及大澳四個官方潮汐站之大潮及 2–200 年重現期極端水位與極端降雨增幅。",
+      "香港氣候變化海平面及極端風暴潮推算（IPCC AR6 SSP2-4.5／SSP5-8.5，CE77/2021 (DS) 研究）：簡化為渠務署 3 個基準年份（現況、2050 世紀中、2100 世紀末），涵蓋北角／鰂魚涌、大埔滘、尖鼻咀及大澳四個官方潮汐站之大潮及 2–200 年重現期極端水位與極端降雨增幅。",
       "渠務署（DSD）《容易淤塞地點》（239 個官方地點）：依據過去紀錄針對暴雨時易受樹葉、淤泥或垃圾堵塞進水口的地點，暴雨前派隊巡查清理。",
       "渠務署（DSD）《正在進行排水工程的地點》（16 個官方地點）：採循序漸進原則按本世紀中氣候變化標準推進改善工程，預計 2031 年年中前陸續完成。",
       "渠務署（DSD）《沿岸低窪或當風住宅地區》（26 個官方地點，CSDI dsd_rcd_1728893209259_45363）：針對海平面上升、風暴潮及越堤浪識別之沿岸住宅區。",
@@ -374,10 +390,11 @@ export const I18N = {
     searchNoResult: "No matching Hong Kong places found.",
     badgeCustomSpot: "Custom Spot · Personal Flood Risk Check",
     customSpotDefaultName: "Selected Map Location",
-    timelineTableTitle: "2030–2100 Climate Flood Depth Comparison",
+    timelineTableTitle: "Present · 2050 · 2100 Climate Comparison",
     timelineColYear: "Year",
-    timelineColTide: "Local Level",
+    timelineColTide: "Surge Level",
     timelineColDepth: "Est. Impact",
+    timelineFootnote: "Note: Rain ponding uses each horizon's MHHW+SLR tailwater; surge depth uses extreme storm surge.",
     timelineSafe: "Above level",
     timelineOcean: "Sea / River",
     timelineDepth: (d) => `~${d.toFixed(2)}m deep`,
@@ -404,7 +421,7 @@ export const I18N = {
         : `Elevation ${elevStr}; nearest mapped location is "${name}" (${distKm.toFixed(1)} km away).`,
     layerTitle: "3D LiDAR & DSD Layers",
     layerLidarFlood: "LiDAR Coastal Surge Inundation",
-    layerPluvial: "LiDAR Extreme Rain Ponding",
+    layerPluvial: "LiDAR 2D Extreme Rain Simulation",
     layerCoastal: "DSD Coastal Low-lying / Windy (26)",
     layerWorks: "DSD Drainage Works in Progress (16)",
     layerBlockage: "DSD Locations Prone to Blockage (239)",
@@ -421,8 +438,14 @@ export const I18N = {
     surgeTitle: "Climate Sea Level & Return Period",
     modeClimate: "Climate",
     modeCustom: "Custom mPD",
-    climateYearLabel: "Projection Year (IPCC AR6)",
+    climateYearLabel: "Horizon (DSD Baseline · IPCC AR6)",
     climateYearPresent: "Now",
+    climateYearLabels: { present: "Now", "2050": "2050 Mid", "2100": "2100 End" },
+    climateStationNote: "🔵 Blue Surge Layer · 4-Gauge Extreme Sea Levels (SLR + Surge)",
+    climatePluvialNote: (slrM, isDry) =>
+      isDry
+        ? "🟠 Orange 2D Rain Layer: dry weather (High Tide only)"
+        : `🟠 Orange 35m Rain Outfall: MHHW${slrM > 0 ? ` + ${slrM.toFixed(2)}m SLR` : " (present)"} (normal high tide, not storm surge; use MiniICM 2D for compound)`,
     climateSspLabel: "Emission",
     sspSub: { "SSP2-4.5": "Moderate", "SSP5-8.5": "High Emiss." },
     climateBoundLabel: "Estimate",
@@ -461,6 +484,8 @@ export const I18N = {
       wlantau: "West Lantau Zone (Table 2c)",
       ndist: "North District Zone (Table 2d)"
     },
+    rainTailwaterLine: (mhhwMpd, slrM, gaugeName) =>
+      `Outfall Tailwater: MHHW${slrM > 0 ? ` + SLR (+${slrM.toFixed(2)}m)` : ""} = +${mhhwMpd.toFixed(2)} mPD (${gaugeName}, one-way)`,
     rainDepthLine: (d) => `Territory 35m 2D Physics Peak Depth: ~${d.toFixed(2)} m`,
     rainIntensityLine: (mm, incPct) =>
       `Projected 1-hr Rain: ${mm.toFixed(0)} mm/hr${incPct > 0 ? ` (+${incPct.toFixed(1)}% climate)` : " (present baseline)"}${mm >= 158.1 ? " · Exceeds 2023 Century Black Rain (158.1mm)" : mm >= 70 ? ` · ~${(mm / 70).toFixed(1)}× Black Rain` : ""}`,
@@ -520,8 +545,8 @@ export const I18N = {
     lidarDry: (mpd) => `Above +${mpd.toFixed(2)} mPD sea level (not sea-flooded)`,
     lidarFlooded: (depth) => `⚠️ Sea-connected low ground · Est. depth ~${depth.toFixed(2)} m`,
     lidarOff: "Choose a climate projection or move the surge slider (mPD) to evaluate flood depth",
-    inspectorGaugeMeta: (gaugeName, mpd, summary, rainInc) =>
-      `Tide Gauge: ${gaugeName} (+${mpd.toFixed(2)} mPD) · ${summary}${rainInc > 0 ? ` · Extreme Rain +${rainInc.toFixed(1)}%` : ""}`,
+    inspectorGaugeMeta: (gaugeName, mpd, summary) =>
+      `Tide Gauge: ${gaugeName} (Extreme Surge +${mpd.toFixed(2)} mPD) · ${summary}`,
     cursorElevLabel: "LiDAR Elev",
     cursorOcean: "Sea / Water",
     cursorFloodedTag: (d) => `Flooded ~${d.toFixed(1)}m`,
@@ -574,7 +599,7 @@ export const I18N = {
     donateFpsCopied: "Copied!",
     donateSetupTitle: "Payment Details Pending",
     donateSetupHint: "Site owner: add your PayMe link, FPS ID, Buy Me a Coffee URL, or QR image path (e.g. ./data/donate_qr.png) in data/donate.json to activate live tip options here.",
-    rainAssumptionNote: "Assumption: Territory-wide 35m physical 2D shallow-water precomputation (Bates 2010 · official DSD 4-zone rainfall Table 2a–2d · Table 9 MHHW one-way tailwater · rural SCS-CN=72 · urban 30 mm/h drainage · drainage tunnels · <15cm hidden). 2100 represents a Do-Nothing infrastructure stress test.",
+    rainAssumptionNote: "Assumption: Territory-wide 35m physical 2D shallow-water precomputation (13 horizon-matched runs for Present/2050/2100 · Bates 2010 · official DSD 4-zone rainfall Table 2a–2d · Table 9 MHHW+SLR one-way tailwater · rural SCS-CN=72 · urban 30 mm/h drainage · drainage tunnels · <15cm hidden). 2100 represents a Do-Nothing infrastructure stress test.",
     inquiryBtn: "Talks / Contact",
     inquiryMobileBtn: "Contact",
     inquiryModalTitle: "Author · Talks, Workshops & Advisory Inquiry",
@@ -609,14 +634,14 @@ export const I18N = {
     modalCanList: [
       "Visualise Hong Kong 5m LandsD LiDAR terrain elevation (mPD) and sea-connected coastal exposure.",
       "Apply 4-basin tide-gauge projections (Present to 2100, High Tide to 200-yr return period).",
-      "Screen inland extreme-rain ponding susceptibility via D8/TWI terrain flow and high-tide lock-out flags.",
+      "Simulate inland extreme-rain depth, DEFRA HR hazard, and tide-locking via territory-wide 35m 2D shallow-water physics (DSD 4-zone SDM rainfall + Table 9 MHHW) and on-demand ~10m MiniICM 2D.",
       "Overlay all 3 official DSD flood-prone categories, public historical flood events, and live HKO feeds."
     ],
     modalCannotTitle: "What This Tool Cannot Do",
     modalCannotList: [
       "Not a 1D/2D underground stormwater pipe-network model — excludes pipe capacity and storage tanks (e.g. Tai Hang Tung, Happy Valley).",
       "Does not model fine seawalls, demountable flood barriers, pumping stations, wave routing, or wave overtopping.",
-      "Pluvial shading shows relative terrain ponding susceptibility, not exact floodwater depth or official warnings.",
+      "Territory-wide 35m 2D and MiniICM 2D depths (<150 mm hidden) are public screening estimates (2100 is a Do-Nothing infrastructure stress test), not official flood warnings.",
       "Cannot replace statutory Drainage Impact Assessments (DIA), insurance underwriting, or RPE-certified reports."
     ],
     modalTitle: "Methodology, Disclaimer & Data Sources",
@@ -624,7 +649,7 @@ export const I18N = {
     printGeneratedAt: "Generated on",
     printScenarioLabel: "Active Scenario",
     printNearestTitle: "Nearest DSD & Historical Flood Locations",
-    printMethodNote: "Data & Method Note: Combines LandsD 5m LiDAR DTM, DSD flood-prone categories, HKO open weather/tide feeds, and climate projections. Pluvial shading reflects 35m terrain susceptibility screening only — not an underground pipe-network model.",
+    printMethodNote: "Data & Method Note: Combines LandsD 5m LiDAR DTM, DSD flood-prone categories, HKO open feeds, DSD 4-zone SDM rainfall (Tables 2a–2d), and precomputed 35m 2D shallow-water physics (<150 mm hidden; excludes 1D pipe diameters & storage tanks).",
     legendHistorical: "Historical Flood Event",
     miniIcmTitle: "Catchment Trace & Live 2D Simulation",
     miniIcmBadge: "MiniICM 2D",
@@ -650,6 +675,13 @@ export const I18N = {
       { v: 50, label: "Good 50" }
     ],
     miniIcmDrainHint: "How much rain underground street drains carry away per hour (0 = blocked gullies; typical HK urban drains ≈ 30–50 mm/h).",
+    miniIcmTideLabel: "Outfall Tailwater / Tide",
+    miniIcmTideModes: { mhhw: "MHHW+SLR", sdm11: "SDM Table 11", surge: "Extreme Surge" },
+    miniIcmTideHints: {
+      mhhw: (mpd) => `Normal high tide MHHW+SLR (+${mpd.toFixed(2)} mPD): matches the Tier 1 35m rain layer for pure rainstorm screening.`,
+      sdm11: (mpd, pairRp) => `DSD SDM Table 11 Case I (${pairRp}-yr sea level +${mpd.toFixed(2)} mPD): official HK fluvial-tidal design combination.`,
+      surge: (mpd) => `Extreme storm surge compound (+${mpd.toFixed(2)} mPD): applies the left-panel extreme storm surge level (worst-case stress test).`
+    },
     miniIcmRunBtn: "▶ Trace & Simulate 2D",
     miniIcmRunningBtn: "Simulating…",
     miniIcmClearBtn: "✕ Clear",
@@ -670,24 +702,24 @@ export const I18N = {
     miniIcmPauseBtn: "⏸ Pause",
     miniIcmPeakBtn: "Peak Depth",
     miniIcmHydroLegend: "Cyan: Point Depth · Orange dashed: Domain Max · Blue bars: Rain",
-    miniIcmPluvialDimmed: "Static 35m pluvial screening layer auto-dimmed while viewing MiniICM 2D (click Clear to restore).",
+    miniIcmPluvialDimmed: "Territory-wide 35m pluvial layer auto-dimmed while viewing MiniICM 2D (click Clear to restore).",
     miniIcmAssumptionsTitle: "ℹ️ MiniICM 2D Assumptions & Limitations (Expand)",
     miniIcmAssumptionsList: [
       "[Two-Tier Pluvial Design] Tier 1 territory-wide 35m pluvial layer now uses precomputed physical 2D shallow-water simulations (official DSD SDM 4-zone rainfall Table 2a–2d + Table 9 MHHW tailwater); MiniICM 2D runs on demand for ~10m street-level depth, building blockage, compound surge, and DEFRA HR risk bands.",
       "[2D Shallow-Water & Building Blockage] Solves Bates et al. (2010) local-inertial 2D equations on LandsD LiDAR (LOD2 ~10m or LOD1 ~35m, capped ≤22,500 cells) with tight pour-point snapping (±35m, ±1.5m elev), optional OpenFreeMap building blockage, and positive-depth flux limiting.",
       "[Drainage Tunnels, Confluence Tributaries & Coastal IC] Intercepts uphill runoff (≥45 mPD) along HK West, Lai Chi Kok & Tsuen Wan Drainage Tunnels plus Tai Tam/Shing Mun/Tai Lam catchwaters; auto-detects and injects external downstream river tributaries for confluence backwater (widened ±2-cell main-stem corridor); initializes sea-connected lowlands hydrostatically at tide level (no t=0 shockwave).",
-      "[Urban/Rural Split & Spatial Roughness] Auto-separates urban flat terrain (Manning n=0.025, IL=1mm, PR=0.85 minus drainage intake) from hillside slopes (elev ≥25 mPD or slope ≥0.10: n=0.070, SCS-CN=72, Ia=0.05S) to avoid over-conservative rural runoff; Local mode routes outside rural inflow using HK DSD Bransby-Williams Tc.",
+      "[Urban/Rural Split & Spatial Roughness] Auto-separates urban flat terrain (Manning n=0.025, IL=1mm, PR=0.85 minus drainage intake) from hillside slopes (elev ≥25 mPD or slope ≥0.10: n=0.070, SCS-CN=72, Ia=0.05S) to avoid over-conservative rural runoff; 'Nearby Streets (1.2 km)' mode routes outside rural inflow using HK DSD Bransby-Williams Tc.",
       "[Bidirectional Coastal Surge & DEFRA HR Risk] Coastal cells drain at low tide AND allow submerged-weir seawater inflow when tide exceeds coastal ground elevation (compound rain + surge). Hazard rating HR = h×(v+0.5): Low <0.75, Medium 0.75–1.25, High 1.25–2.0, Extreme ≥2.0.",
-      "[Exclusions & Intended Use] Underground pipes are NOT modelled as 1D conduits (uniform drainage intake slider only). Excludes pipe sizes/inverts, storage tanks, pumping stations, catchwaters, and micro-curbs. Public awareness screening only — not for engineering design or DIA."
+      "[Exclusions & Intended Use] Underground pipes are NOT modelled as 1D conduits ('Storm Drain Capacity (mm/h)' slider only; depths <150 mm hidden). Excludes pipe sizes/inverts, storage tanks, pumping stations, and micro-curbs. Public awareness screening only — not for engineering design or DIA."
     ],
     miniIcmNote: "Assumption: MiniICM 2D (Urban/Rural SCS-CN=72 · n=0.025/0.070 · Building Blockage · Bidirectional Surge · DEFRA HR · 90-min storm + recession · <150mm hidden).",
     modalAssumptionsTitle: "Key Modelling Assumptions & Limitations",
     modalAssumptions: [
       "[Coastal Storm Surge] Uses LandsD 5m LiDAR DTM in a static sea-connected bathtub model (with bridge-piercing river connectivity) driven by the 4 official tide-gauge basin zones (NP/QB, TPK, TBT, Tai O). Does NOT model fine seawalls, demountable flood barriers, pumping stations, hydrodynamic wave routing, or wave overtopping.",
-      "[Tier 1: Territory-Wide 35m Physical 2D Pluvial Layer] Upgraded from the retired D8/TWI heuristic to offline Bates et al. (2010) local-inertial 2D shallow-water simulations (6 scenarios: present 2/10/50/200-yr + 2050/2100 200-yr, interpolated smoothly, 0.00% mass error). Uses official HK DSD SDM 4-zone rainfall (Corr. 1/2024 Tables 2a/2d & SDM 2018 Tables 2b/2c), Corr. 1/2022 Table 9 MHHW one-way outfall tailwater, major HK drainage tunnels/catchwaters, rural SCS-CN=72, and urban 30 mm/h equivalent drainage; hides depths < 150 mm. 2100 projections represent a Do-Nothing infrastructure stress test.",
+      "[Tier 1: Territory-Wide 35m Physical 2D Pluvial Layer] Upgraded from the retired D8/TWI heuristic to offline Bates et al. (2010) local-inertial 2D shallow-water simulations (13 horizon-matched scenarios across Present / 2050 / 2100: 2/10/50/200-yr each, plus SSP2-4.5 & SSP5-8.5 200-yr for 2100; interpolated strictly within the selected horizon, 0.00% mass error). Uses official HK DSD SDM 4-zone rainfall (Corr. 1/2024 Tables 2a/2d & SDM 2018 Tables 2b/2c), horizon-matched Corr. 1/2022 Table 9 MHHW+SLR one-way outfall tailwater, major HK drainage tunnels/catchwaters, rural SCS-CN=72, and urban 30 mm/h equivalent drainage; hides depths < 150 mm. 2100 projections represent a Do-Nothing infrastructure stress test.",
       "[No 1D Underground Pipe Network Simulation] While overland flow uses 2D shallow-water physics, underground stormwater pipes (reference overlay) are NOT solved as 1D conduits (public CSDI records lack pipe diameters/inverts). Drainage is approximated with a uniform abstraction rate (30 mm/h), excluding individual storage tanks (e.g. Tai Hang Tung, Happy Valley) and pumping stations.",
-      "[Tier 2 Live 2D Solver — MiniICM 2D v26] Runs inside a browser Web Worker: traces the upstream catchment on 35m LiDAR D8 (incorporating HK West, Lai Chi Kok & Tsuen Wan Drainage Tunnels plus Tai Tam/Shing Mun/Tai Lam catchwaters at ≥45 mPD) and auto-injects external downstream tributary inflows for confluence backwater, then solves Bates (2010) local-inertial 2D shallow-water equations (≤22,500 cells, ~10–35m) with Urban/Rural SCS-CN=72 (Ia=0.05S), spatial Manning n=0.025/0.070, OpenFreeMap building blockage, bidirectional coastal storm surge with hydrostatic IC, and DEFRA HR hazard bands. Auto-dims the Tier 1 static screening layer while active.",
-      "[Compound Flood Flag] Triggered when a spot lies in a pluvial flow corridor AND ground elevation is within +1.5 m above the local projected sea level (indicating potential high-tide tailwater locking of gravity drains).",
+      "[Tier 2 Live 2D Solver — MiniICM 2D] Runs inside a browser Web Worker: traces the upstream catchment on 35m LiDAR D8 (incorporating HK West, Lai Chi Kok & Tsuen Wan Drainage Tunnels plus Tai Tam/Shing Mun/Tai Lam catchwaters at ≥45 mPD) and auto-injects external downstream tributary inflows for confluence backwater, then solves Bates (2010) local-inertial 2D shallow-water equations (≤22,500 cells, ~10–35m) with a 3-mode outfall tailwater selector (MHHW+SLR / SDM Table 11 / Extreme Surge), SDM 4-zone default rainfall, Urban/Rural SCS-CN=72 (Ia=0.05S), spatial Manning n=0.025/0.070, OpenFreeMap building blockage, bidirectional coastal tide with hydrostatic IC, and DEFRA HR hazard bands (<150 mm hidden). Auto-dims the Tier 1 35m pluvial layer while active.",
+      "[Compound Flood Flag] Triggered when a spot lies in a pluvial flood zone (≥ 150 mm) AND ground elevation is within +1.5 m above the local projected sea level (indicating potential high-tide tailwater locking of gravity drains).",
       "[Stormwater Pipe Reference Layer] The optional pipe layer only overlays the geometry of stormwater pipes, multiple pipes, stormwater box culverts/tunnels and stormwater manholes from the public DSD Drainage Records (published via CSDI; the same records shown on LandsD GeoInfo Map). It is for location reference only, excludes sewage and combined drains, carries no pipe size, gradient or flow calculation, and does not change the pluvial susceptibility results.",
       "[Vertical Datum & Today's Tide] All elevations and projected sea levels use Hong Kong Principal Datum (mPD). HKO open-data astronomical tides (originally Chart Datum mCD) are converted via mPD = mCD − 0.146 and show predicted astronomical tide only (excluding real-time storm surge)."
     ],
@@ -704,7 +736,7 @@ export const I18N = {
     modalSourcesTitle: "Official Data Sources & References",
     modalSources: [
       "Lands Department (LandsD) Territory-Wide 5m Digital Terrain Model (Whole_HK_DTM_5m, HK Principal Datum mPD) — powers 3D terrain, multi-LOD sea-connected storm surge modeling, and live elevation readout.",
-      "HK Climate Change Sea Level & Extreme Storm Surge Projections (IPCC AR6 SSP2-4.5 / SSP5-8.5, CE77/2021 (DS) Study): Present, 2030, 2050, 2070 & 2100 extreme sea levels (High Tide to 200-yr return period) and rainfall intensity increases across 4 official tide gauges (NP/QB, TPK, TBT, Tai O).",
+      "HK Climate Change Sea Level & Extreme Storm Surge Projections (IPCC AR6 SSP2-4.5 / SSP5-8.5, CE77/2021 (DS) Study): Simplified to DSD's 3 baseline horizons (Present, 2050 Mid-Century, 2100 End-Century) for extreme sea levels (High Tide to 200-yr return period) and rainfall intensity increases across 4 official tide gauges (NP/QB, TPK, TBT, Tai O).",
       "DSD Official 'Locations Prone to Blockage' (239 sites): inlets, catchpits, and gullies prone to leaves/silt/refuse blockage during heavy rain, inspected and cleared by DSD emergency teams ahead of storms.",
       "DSD Official 'Locations with Drainage Improvement Works in Progress' (16 sites): ongoing drainage upgrades adopting the Progressive Adaptive Approach (mid-century climate standard), completing progressively by mid-2031.",
       "DSD Official 'Coastal Low-lying or Windy Residential Areas' (26 sites, CSDI dsd_rcd_1728893209259_45363): coastal areas vulnerable to sea level rise, storm surges, and overtopping waves.",

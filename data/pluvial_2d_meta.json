@@ -1,8 +1,8 @@
 {
-  "version": 1,
+  "version": 2,
   "method": "Bates et al. (2010) 2D local-inertial SWE on LandsD 35m LiDAR DTM (.NET 8 exact parity)",
   "rainfallSource": "HK DSD SDM Corr. No. 1/2024 (Tables 2a/2d) & SDM 2018 (Tables 2b/2c), 4-zone Fig. 3",
-  "tailwaterSource": "HK DSD SDM Corr. No. 1/2022 Table 9 MHHW (NP/QB 2.01, TPK 2.02, TBT 2.32, Tai O 2.13 mPD) + SLR, one-way outfall",
+  "tailwaterSource": "HK DSD SDM Corr. No. 1/2022 Table 9 MHHW (NP/QB 2.01, TPK 2.02, TBT 2.32, Tai O 2.13 mPD) + horizon SLR, one-way outfall",
   "encoding": {
     "minShownM": 0.15,
     "scalePerMeter": 50,
@@ -20,6 +20,7 @@
   "scenarios": [
     {
       "id": "rp2",
+      "horizon": "present",
       "label": "Present 2-yr",
       "url": "./data/pluvial_2d/pluv2d_rp2.png",
       "hkoRefMmHr": 72.5,
@@ -53,6 +54,7 @@
     },
     {
       "id": "rp10",
+      "horizon": "present",
       "label": "Present 10-yr",
       "url": "./data/pluvial_2d/pluv2d_rp10.png",
       "hkoRefMmHr": 107.0,
@@ -86,6 +88,7 @@
     },
     {
       "id": "rp50",
+      "horizon": "present",
       "label": "Present 50-yr",
       "url": "./data/pluvial_2d/pluv2d_rp50.png",
       "hkoRefMmHr": 134.0,
@@ -119,6 +122,7 @@
     },
     {
       "id": "rp200",
+      "horizon": "present",
       "label": "Present 200-yr",
       "url": "./data/pluvial_2d/pluv2d_rp200.png",
       "hkoRefMmHr": 155.0,
@@ -151,7 +155,110 @@
       }
     },
     {
+      "id": "y2050_rp2",
+      "horizon": "2050",
+      "label": "2050 SSP2-4.5 2-yr",
+      "url": "./data/pluvial_2d/pluv2d_y2050_rp2.png",
+      "hkoRefMmHr": 80.5,
+      "rain4ZoneMmHr": [
+        80.5,
+        89.4,
+        87.3,
+        68.9
+      ],
+      "slrM": 0.2,
+      "fileBytes": 86903,
+      "steps": 2112,
+      "runtimeSec": 38.8,
+      "massErrorPct": 0.0,
+      "areaKm2_15cm": 54.09,
+      "areaKm2_30cm": 29.03,
+      "areaKm2_60cm": 15.77,
+      "maxDepthM": 13.17,
+      "landmarks": {
+        "Wong Tai Sin": 0.07,
+        "Chai Wan": 0.57,
+        "Sham Shui Po": 1.1,
+        "Yuen Long Town": 0.69,
+        "Kam Tin": 0.05,
+        "Sheung Shui": 0.1,
+        "Tai O": 0.03,
+        "Victoria Peak": 0.04,
+        "Tai Mo Shan Peak": 0.01,
+        "Plover Cove Res.": 0.0
+      }
+    },
+    {
+      "id": "y2050_rp10",
+      "horizon": "2050",
+      "label": "2050 SSP2-4.5 10-yr",
+      "url": "./data/pluvial_2d/pluv2d_y2050_rp10.png",
+      "hkoRefMmHr": 118.9,
+      "rain4ZoneMmHr": [
+        118.9,
+        128.9,
+        125.5,
+        95.7
+      ],
+      "slrM": 0.2,
+      "fileBytes": 126831,
+      "steps": 2492,
+      "runtimeSec": 40.8,
+      "massErrorPct": 0.0,
+      "areaKm2_15cm": 91.47,
+      "areaKm2_30cm": 52.73,
+      "areaKm2_60cm": 30.54,
+      "maxDepthM": 23.72,
+      "landmarks": {
+        "Wong Tai Sin": 0.1,
+        "Chai Wan": 1.12,
+        "Sham Shui Po": 1.17,
+        "Yuen Long Town": 1.02,
+        "Kam Tin": 0.08,
+        "Sheung Shui": 0.17,
+        "Tai O": 0.04,
+        "Victoria Peak": 0.06,
+        "Tai Mo Shan Peak": 0.01,
+        "Plover Cove Res.": 0.0
+      }
+    },
+    {
+      "id": "y2050_rp50",
+      "horizon": "2050",
+      "label": "2050 SSP2-4.5 50-yr",
+      "url": "./data/pluvial_2d/pluv2d_y2050_rp50.png",
+      "hkoRefMmHr": 148.9,
+      "rain4ZoneMmHr": [
+        148.9,
+        157.8,
+        153.3,
+        115.5
+      ],
+      "slrM": 0.2,
+      "fileBytes": 156587,
+      "steps": 2806,
+      "runtimeSec": 52.2,
+      "massErrorPct": 0.0,
+      "areaKm2_15cm": 123.34,
+      "areaKm2_30cm": 69.86,
+      "areaKm2_60cm": 42.57,
+      "maxDepthM": 28.55,
+      "landmarks": {
+        "Wong Tai Sin": 0.12,
+        "Chai Wan": 1.23,
+        "Sham Shui Po": 1.21,
+        "Yuen Long Town": 1.03,
+        "Kam Tin": 0.09,
+        "Sheung Shui": 0.22,
+        "Tai O": 0.05,
+        "Victoria Peak": 0.07,
+        "Tai Mo Shan Peak": 0.01,
+        "Plover Cove Res.": 0.0
+      }
+    },
+    {
       "id": "y2050_rp200",
+      "horizon": "2050",
       "label": "2050 SSP2-4.5 200-yr",
       "url": "./data/pluvial_2d/pluv2d_y2050_rp200.png",
       "hkoRefMmHr": 172.2,
@@ -184,7 +291,144 @@
       }
     },
     {
+      "id": "y2100_rp2",
+      "horizon": "2100",
+      "label": "2100 SSP2-4.5 2-yr",
+      "url": "./data/pluvial_2d/pluv2d_y2100_rp2.png",
+      "hkoRefMmHr": 84.5,
+      "rain4ZoneMmHr": [
+        84.5,
+        93.9,
+        91.6,
+        72.3
+      ],
+      "slrM": 0.56,
+      "fileBytes": 91700,
+      "steps": 2142,
+      "runtimeSec": 36.9,
+      "massErrorPct": 0.0,
+      "areaKm2_15cm": 58.23,
+      "areaKm2_30cm": 31.94,
+      "areaKm2_60cm": 17.65,
+      "maxDepthM": 13.25,
+      "landmarks": {
+        "Wong Tai Sin": 0.08,
+        "Chai Wan": 0.64,
+        "Sham Shui Po": 1.11,
+        "Yuen Long Town": 0.74,
+        "Kam Tin": 0.06,
+        "Sheung Shui": 0.11,
+        "Tai O": 0.03,
+        "Victoria Peak": 0.05,
+        "Tai Mo Shan Peak": 0.01,
+        "Plover Cove Res.": 0.0
+      }
+    },
+    {
+      "id": "y2100_rp10",
+      "horizon": "2100",
+      "label": "2100 SSP2-4.5 10-yr",
+      "url": "./data/pluvial_2d/pluv2d_y2100_rp10.png",
+      "hkoRefMmHr": 124.8,
+      "rain4ZoneMmHr": [
+        124.8,
+        135.3,
+        131.8,
+        100.4
+      ],
+      "slrM": 0.56,
+      "fileBytes": 133809,
+      "steps": 2595,
+      "runtimeSec": 43.3,
+      "massErrorPct": 0.0,
+      "areaKm2_15cm": 98.02,
+      "areaKm2_30cm": 57.7,
+      "areaKm2_60cm": 33.92,
+      "maxDepthM": 26.8,
+      "landmarks": {
+        "Wong Tai Sin": 0.11,
+        "Chai Wan": 1.15,
+        "Sham Shui Po": 1.18,
+        "Yuen Long Town": 1.02,
+        "Kam Tin": 0.08,
+        "Sheung Shui": 0.18,
+        "Tai O": 0.05,
+        "Victoria Peak": 0.06,
+        "Tai Mo Shan Peak": 0.01,
+        "Plover Cove Res.": 0.0
+      }
+    },
+    {
+      "id": "y2100_rp50",
+      "horizon": "2100",
+      "label": "2100 SSP2-4.5 50-yr",
+      "url": "./data/pluvial_2d/pluv2d_y2100_rp50.png",
+      "hkoRefMmHr": 156.2,
+      "rain4ZoneMmHr": [
+        156.2,
+        165.6,
+        160.9,
+        121.3
+      ],
+      "slrM": 0.56,
+      "fileBytes": 164145,
+      "steps": 2844,
+      "runtimeSec": 49.9,
+      "massErrorPct": 0.0,
+      "areaKm2_15cm": 130.26,
+      "areaKm2_30cm": 75.58,
+      "areaKm2_60cm": 47.14,
+      "maxDepthM": 28.66,
+      "landmarks": {
+        "Wong Tai Sin": 0.13,
+        "Chai Wan": 1.25,
+        "Sham Shui Po": 1.22,
+        "Yuen Long Town": 1.04,
+        "Kam Tin": 0.09,
+        "Sheung Shui": 0.24,
+        "Tai O": 0.05,
+        "Victoria Peak": 0.08,
+        "Tai Mo Shan Peak": 0.01,
+        "Plover Cove Res.": 0.0
+      }
+    },
+    {
+      "id": "y2100_rp200_ssp245",
+      "horizon": "2100",
+      "label": "2100 SSP2-4.5 200-yr",
+      "url": "./data/pluvial_2d/pluv2d_y2100_rp200_ssp245.png",
+      "hkoRefMmHr": 180.7,
+      "rain4ZoneMmHr": [
+        180.7,
+        188.9,
+        183.1,
+        137.6
+      ],
+      "slrM": 0.56,
+      "fileBytes": 187059,
+      "steps": 2928,
+      "runtimeSec": 44.3,
+      "massErrorPct": 0.0,
+      "areaKm2_15cm": 153.41,
+      "areaKm2_30cm": 90.85,
+      "areaKm2_60cm": 56.19,
+      "maxDepthM": 28.89,
+      "landmarks": {
+        "Wong Tai Sin": 0.16,
+        "Chai Wan": 1.32,
+        "Sham Shui Po": 1.25,
+        "Yuen Long Town": 1.05,
+        "Kam Tin": 0.1,
+        "Sheung Shui": 0.28,
+        "Tai O": 0.06,
+        "Victoria Peak": 0.08,
+        "Tai Mo Shan Peak": 0.01,
+        "Plover Cove Res.": 0.0
+      }
+    },
+    {
       "id": "y2100_rp200",
+      "horizon": "2100",
       "label": "2100 SSP5-8.5 200-yr",
       "url": "./data/pluvial_2d/pluv2d_y2100_rp200.png",
       "hkoRefMmHr": 208.2,

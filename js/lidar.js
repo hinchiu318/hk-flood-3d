@@ -23,7 +23,7 @@ function packRGBA(r, g, b, a) {
     : ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
 }
 
-const COL_SHALLOW = packRGBA(34, 211, 238, 192);   // 0.0 - 0.6m cyan-aqua
+const COL_SHALLOW = packRGBA(34, 211, 238, 192);   // 0.15 - 0.6m cyan-aqua
 const COL_MOD     = packRGBA(14, 165, 233, 216);   // 0.6 - 1.5m storm blue
 const COL_DEEP    = packRGBA(99, 102, 241, 230);   // 1.5 - 2.5m indigo-violet
 const COL_SEVERE  = packRGBA(244, 63, 94, 238);    // > 2.5m crimson-rose
@@ -500,7 +500,7 @@ export class HKLidarEngine {
         const b = data[p + 2];
         if (b > 0 && b <= 200) {
           const elev = (data[p] * 256 + data[p + 1]) / 50.0 - 20.0;
-          const minReq = Math.max(b / 25.0, elev + 0.03);
+          const minReq = Math.max(b / 25.0, elev + 0.15);
           const bucket = Math.ceil(minReq * 10);
           if (bucket >= 1 && bucket <= 80) {
             let gKey;
@@ -680,13 +680,14 @@ export class HKLidarEngine {
     const elevMpd = (r * 256 + g) / 50.0 - 20.0;
     const isOcean = b === 0;
     const minSurgeMpd = b > 0 && b <= 200 ? b / 25.0 : null;
+    const rawDepthM = waterLevelMpd - elevMpd;
     const isFlooded =
       !isOcean &&
       waterLevelMpd > 0.05 &&
       minSurgeMpd !== null &&
       minSurgeMpd <= waterLevelMpd &&
-      elevMpd < waterLevelMpd;
-    const depthM = isFlooded ? Math.max(0.05, waterLevelMpd - elevMpd) : 0;
+      rawDepthM >= 0.15;
+    const depthM = isFlooded ? rawDepthM : 0;
 
     return { elevMpd, isOcean, minSurgeMpd, isFlooded, depthM, waterLevelMpd, gaugeKey };
   }
@@ -928,7 +929,7 @@ export class HKLidarEngine {
         if (b > 0 && b <= surgeCodeMax) {
           const elev = (r * 256 + g) * 0.02 - 20.0;
           const depth = localMpd - elev;
-          if (depth > 0.02) {
+          if (depth >= 0.15) {
             anyFlooded = true;
             u32[outRowOff + px] =
               depth < 0.6

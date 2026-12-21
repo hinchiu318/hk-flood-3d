@@ -23,7 +23,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" /></noscript>
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=26" />
+  <link rel="stylesheet" href="./css/styles.css?v=27" />
 </head>
 <body class="theme-dark">
   <!-- Zero-Delay Startup Loading Screen -->
@@ -290,11 +290,21 @@
   <!-- Bottom-Left Floating Flood Depth & Pluvial Color Legend -->
   <div id="depthLegend" class="depth-legend" aria-label="Flood Depth Color Legend">
     <span id="depthLegendTitle" class="depth-legend-title">預計水深</span>
-    <span class="depth-chip"><span class="depth-swatch sw-1"></span><span id="depthBand0">&lt;0.6m 腳踝</span></span>
+    <span class="depth-chip"><span class="depth-swatch sw-1"></span><span id="depthBand0">0.15–0.6m 腳踝</span></span>
     <span class="depth-chip"><span class="depth-swatch sw-2"></span><span id="depthBand1">0.6–1.5m 齊腰</span></span>
     <span class="depth-chip"><span class="depth-swatch sw-3"></span><span id="depthBand2">1.5–2.5m 過頭</span></span>
     <span class="depth-chip"><span class="depth-swatch sw-4"></span><span id="depthBand3">&gt;2.5m 極端</span></span>
     <span id="depthRainLegendChip" class="depth-chip depth-rain-sep"><span class="depth-swatch sw-rain"></span><span id="depthRainChipText">暴雨內澇</span></span>
+    <button id="depthVisualBtn" class="depth-visual-btn" type="button" aria-expanded="false">圖解</button>
+  </div>
+
+  <!-- Layman Flood Depth Visual Comparison Popover (Japanese Hazard Map Style) -->
+  <div id="depthVisualPopover" class="depth-visual-popover hidden" role="dialog" aria-label="Flood Depth Height Guide">
+    <div class="depth-visual-pop-head">
+      <span id="depthVisualTitle">預計水深高度對照（人・車・樓層）</span>
+      <button id="closeDepthVisualBtn" class="depth-visual-close" type="button" aria-label="Close">✕</button>
+    </div>
+    <div id="depthVisualBody"></div>
   </div>
 
   <!-- Mobile Bottom Quick-Action Dock (visible on narrow screens <= 960px) -->
@@ -341,6 +351,6 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script type="module" src="./js/app.js?v=26"></script>
+  <script type="module" src="./js/app.js?v=27"></script>
 </body>
 </html>

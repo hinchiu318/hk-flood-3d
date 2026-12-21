@@ -1416,7 +1416,7 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
     if (maxSpd[i] > peakDomainSpd) peakDomainSpd = maxSpd[i];
     if (hz > peakDomainHaz) peakDomainHaz = hz;
     peakFrame[i] = Math.min(255, Math.round(mh * 100));
-    if (mh >= 0.03) {
+    if (mh >= 0.15) {
       if (hz < 0.75) { riskFrame[i] = 1; areaLow += cellArea; }
       else if (hz < 1.25) { riskFrame[i] = 2; areaMed += cellArea; }
       else if (hz < 2.0) { riskFrame[i] = 3; areaHigh += cellArea; }

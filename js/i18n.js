@@ -23,7 +23,11 @@ export const I18N = {
     nearestRisksTitle: "附近最近渠務署／歷史水浸風險點",
     distText: (km) => (km < 1 ? `${Math.round(km * 1000)} 米` : `${km.toFixed(2)} 公里`),
     legendTitle: "預計水深",
-    depthBands: ["<0.6m 腳踝", "0.6–1.5m 齊腰", "1.5–2.5m 過頭", ">2.5m 極端"],
+    depthBands: ["0.15–0.6m 腳踝", "0.6–1.5m 齊腰", "1.5–2.5m 過頭", ">2.5m 極端"],
+    depthVisualBtn: "圖解",
+    depthVisualTitle: "預計水深高度對照（人・車・樓層）",
+    depthVisualSub: "水深 < 15 cm (0.15 m) 唔會於地圖上顯示",
+    miniIcmDepthGraphicTitle: "水深高度實感對照",
     todayTideShort: (curr, peak) =>
       peak !== null
         ? `今日潮 ${curr.toFixed(2)}m · 峰 ${peak.toFixed(2)}m`
@@ -250,14 +254,28 @@ export const I18N = {
     legendHistorical: "歷史重大水浸實錄",
     miniIcmTitle: "集水區追蹤與 2D 淺水波即時模擬",
     miniIcmBadge: "MiniICM 2D",
-    miniIcmDesc: "自動於 35m LiDAR 追蹤上游集水區及下游出海路徑，並在瀏覽器內運行有界限 2D 淺水波演算（≤22,500 網格）。",
-    miniIcmModeLocal: "局部高解像 + 上游匯流",
-    miniIcmModeCatchment: "全集水區至出海口 (自適應)",
+    miniIcmDesc: "揀好暴雨級別同地下去水情況，即時模擬附近街道同低窪位嘅積水深度與危險度（<15cm 不顯示）。",
+    miniIcmModeLocal: "屋苑街道精細版",
+    miniIcmModeCatchment: "成條河谷至出海",
+    miniIcmModeLocalHint: "聚焦點擊點周圍 1.2 km 街道與大廈（約 10m 精細格距），並自動計入上游沖落嘅雨水。",
+    miniIcmModeCatchmentHint: "由山頂集水區一直模擬至出海口，方便睇成條河谷匯水同高潮頂托（大範圍會自動放粗格距）。",
     miniIcmLayerDepth: "水深 (m)",
     miniIcmLayerRisk: "風險分級 (DEFRA HR)",
     miniIcmBuildingsToggle: "套用建築物阻擋水流（OpenFreeMap）",
     miniIcmRainLabel: "1 小時總雨量",
-    miniIcmDrainLabel: "地下渠網扣減",
+    miniIcmRainPresets: [
+      { v: 30, label: "黃雨 30", cls: "is-amber" },
+      { v: 50, label: "紅雨 50", cls: "is-red" },
+      { v: 70, label: "黑雨 70", cls: "is-black" },
+      { v: 160, label: "世紀黑雨 160", cls: "is-extreme" }
+    ],
+    miniIcmDrainLabel: "地下雨水渠去水能力",
+    miniIcmDrainPresets: [
+      { v: 0, label: "渠口淤塞 0" },
+      { v: 30, label: "一般市區 30" },
+      { v: 50, label: "良好新渠 50" }
+    ],
+    miniIcmDrainHint: "代表街道地下雨水渠每小時可排走幾多雨水（0＝模擬渠口塞死；一般市區約 30–50 mm/h，超過就會開始路面積水）。",
     miniIcmRunBtn: "▶ 追蹤集水區並模擬",
     miniIcmRunningBtn: "正在計算…",
     miniIcmClearBtn: "✕ 清除",
@@ -288,7 +306,7 @@ export const I18N = {
       "【雙向海岸風暴潮與風險分級】海岸邊界採用雙向堰流方程：低潮時讓陸地積水排海，高潮／風暴潮（mPD 高於沿岸地面）時允許海水湧入低窪區，實現暴雨＋潮汐複合模擬。風險分級按 DEFRA HR 指標 h×(v+0.5) 劃分：低 <0.75、中 0.75–1.25、高 1.25–2.0、極高 ≥2.0。",
       "【未計項目及用途限制】地下雨水渠管（參考圖層）並無作 1D 管網水力演算，僅以「地下渠網扣減 (mm/hr)」滑桿近似收水能力；未模擬個別管徑與渠底高程、地下蓄洪池、抽水站、截洪道及微細路緣／擋水牆；僅供公眾防災篩查參考，不適用於工程設計或排洪影響評估（DIA）。"
     ],
-    miniIcmNote: "假設：MiniICM 2D（Urban/Rural SCS-CN=72 · n=0.025/0.070 · 建築物阻擋 · 雙向海岸潮位 · DEFRA HR 風險分級 · 90 分鐘暴雨＋退水）。",
+    miniIcmNote: "假設：MiniICM 2D（Urban/Rural SCS-CN=72 · n=0.025/0.070 · 建築物阻擋 · 雙向海岸潮位 · DEFRA HR 風險分級 · 90 分鐘暴雨＋退水 · <150mm 不顯示）。",
     modalAssumptionsTitle: "核心模型假設與使用限制（請細閱）",
     modalAssumptions: [
       "【海岸風暴潮模擬】以地政總署 5m 數碼地形（LiDAR DTM）進行「海岸連通靜態淹浸（Bathtub）」與河道橋樑穿通估算，並套用 4 個官方潮汐站流域分區（NP/QB、TPK、TBT、大澳）。模型未計入微細防浪牆、擋水板、抽水站實時效能、動態潮波演算及越堤海浪。",
@@ -353,7 +371,11 @@ export const I18N = {
     nearestRisksTitle: "Nearest DSD & Historical Flood Risk Sites",
     distText: (km) => (km < 1 ? `${Math.round(km * 1000)}m` : `${km.toFixed(2)} km`),
     legendTitle: "Flood Depth",
-    depthBands: ["<0.6m Ankle", "0.6–1.5m Waist", "1.5–2.5m Deep", ">2.5m Severe"],
+    depthBands: ["0.15–0.6m Ankle", "0.6–1.5m Waist", "1.5–2.5m Deep", ">2.5m Severe"],
+    depthVisualBtn: "Scale",
+    depthVisualTitle: "Flood Depth Scale (Person · Car · Floor)",
+    depthVisualSub: "Depths < 15 cm (0.15 m) are hidden on the map",
+    miniIcmDepthGraphicTitle: "Visual Depth Comparison",
     todayTideShort: (curr, peak) =>
       peak !== null
         ? `Tide ${curr.toFixed(2)}m · pk ${peak.toFixed(2)}m`
@@ -580,14 +602,28 @@ export const I18N = {
     legendHistorical: "Historical Flood Event",
     miniIcmTitle: "Catchment Trace & Live 2D Simulation",
     miniIcmBadge: "MiniICM 2D",
-    miniIcmDesc: "Traces the upstream catchment & downstream outfall on 35m LiDAR, then runs a bounded 2D shallow-water solver in-browser (≤22,500 cells).",
-    miniIcmModeLocal: "Local High-Res + Upstream Inflow",
-    miniIcmModeCatchment: "Full Catchment → Outfall (Adaptive)",
+    miniIcmDesc: "Pick a rainstorm level and drain condition to simulate local street flood depth & hazard (<15cm hidden).",
+    miniIcmModeLocal: "Street & Estate (~10m)",
+    miniIcmModeCatchment: "Whole Valley → Sea",
+    miniIcmModeLocalHint: "Focuses on streets & buildings within 1.2 km (~10m grid) while injecting upstream runoff.",
+    miniIcmModeCatchmentHint: "Simulates from hilltop catchment to sea outfall to show valley flow & tide-locking (coarser grid for huge basins).",
     miniIcmLayerDepth: "Depth (m)",
     miniIcmLayerRisk: "Risk Bands (DEFRA HR)",
     miniIcmBuildingsToggle: "Apply building blockage (OpenFreeMap)",
     miniIcmRainLabel: "1-hr Storm Rain",
-    miniIcmDrainLabel: "Drainage Intake",
+    miniIcmRainPresets: [
+      { v: 30, label: "Amber 30", cls: "is-amber" },
+      { v: 50, label: "Red 50", cls: "is-red" },
+      { v: 70, label: "Black 70", cls: "is-black" },
+      { v: 160, label: "2023 Max 160", cls: "is-extreme" }
+    ],
+    miniIcmDrainLabel: "Storm Drain Capacity",
+    miniIcmDrainPresets: [
+      { v: 0, label: "Blocked 0" },
+      { v: 30, label: "Typical 30" },
+      { v: 50, label: "Good 50" }
+    ],
+    miniIcmDrainHint: "How much rain underground street drains carry away per hour (0 = blocked gullies; typical HK urban drains ≈ 30–50 mm/h).",
     miniIcmRunBtn: "▶ Trace & Simulate 2D",
     miniIcmRunningBtn: "Simulating…",
     miniIcmClearBtn: "✕ Clear",
@@ -618,7 +654,7 @@ export const I18N = {
       "[Bidirectional Coastal Surge & DEFRA HR Risk] Coastal cells drain at low tide AND allow submerged-weir seawater inflow when tide exceeds coastal ground elevation (compound rain + surge). Hazard rating HR = h×(v+0.5): Low <0.75, Medium 0.75–1.25, High 1.25–2.0, Extreme ≥2.0.",
       "[Exclusions & Intended Use] Underground pipes are NOT modelled as 1D conduits (uniform drainage intake slider only). Excludes pipe sizes/inverts, storage tanks, pumping stations, catchwaters, and micro-curbs. Public awareness screening only — not for engineering design or DIA."
     ],
-    miniIcmNote: "Assumption: MiniICM 2D (Urban/Rural SCS-CN=72 · n=0.025/0.070 · Building Blockage · Bidirectional Surge · DEFRA HR · 90-min storm + recession).",
+    miniIcmNote: "Assumption: MiniICM 2D (Urban/Rural SCS-CN=72 · n=0.025/0.070 · Building Blockage · Bidirectional Surge · DEFRA HR · 90-min storm + recession · <150mm hidden).",
     modalAssumptionsTitle: "Key Modelling Assumptions & Limitations",
     modalAssumptions: [
       "[Coastal Storm Surge] Uses LandsD 5m LiDAR DTM in a static sea-connected bathtub model (with bridge-piercing river connectivity) driven by the 4 official tide-gauge basin zones (NP/QB, TPK, TBT, Tai O). Does NOT model fine seawalls, demountable flood barriers, pumping stations, hydrodynamic wave routing, or wave overtopping.",

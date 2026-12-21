@@ -9,7 +9,7 @@ const pending = new Map();
 
 function ensureWorker() {
   if (!worker) {
-    worker = new Worker(new URL("./mini_icm_worker.js?v=26", import.meta.url));
+    worker = new Worker(new URL("./mini_icm_worker.js?v=27", import.meta.url));
     worker.onmessage = (ev) => {
       const msg = ev.data;
       const entry = pending.get(msg?.requestId);
@@ -327,16 +327,16 @@ export function renderDepthFrameToDataUrl(frameU8, nx, ny) {
 
   for (let i = 0; i < frameU8.length; i++) {
     const cm = frameU8[i];
-    if (cm < 3) continue; // dry (< 3 cm)
+    if (cm < 15) continue; // hide shallow film (< 150 mm / 15 cm)
     const j = i * 4;
     const m = cm / 100.0;
     let r, g, b, a;
     if (m < 0.3) {
-      const t = (m - 0.03) / 0.27;
+      const t = (m - 0.15) / 0.15;
       r = Math.round(56 + t * 20);
       g = Math.round(189 + t * 30);
       b = 248;
-      a = Math.round(135 + t * 55);
+      a = Math.round(150 + t * 40);
     } else if (m < 0.8) {
       const t = (m - 0.3) / 0.5;
       r = Math.round(14 + t * 85);
@@ -455,5 +455,192 @@ export function buildHydrographSvg(result, activeFrameIdx, lang) {
       <text x="${padL}" y="${H - 4}" text-anchor="start" font-size="8.5" fill="currentColor" opacity="0.65">0m</text>
       <text x="${padL + pw * 0.5}" y="${H - 4}" text-anchor="middle" font-size="8.5" fill="currentColor" opacity="0.65">45m</text>
       <text x="${padL + pw}" y="${H - 4}" text-anchor="end" font-size="8.5" fill="currentColor" opacity="0.65">90m</text>
+    </svg>`;
+}
+
+/**
+ * Layman-friendly flood depth visual scale (inspired by Japanese hazard maps):
+ * compares flood depth color bands (0.15 / 0.6 / 1.5 / 2.5 m) against a 2-storey HK house,
+ * adult (1.70 m), child (1.05 m), and sedan/taxi (1.48 m).
+ */
+export function buildDepthScaleSvg({ pointDepthM = null, maxDepthM = null, lang = "tc" } = {}) {
+  const isTc = lang !== "en";
+  const hasPt = typeof pointDepthM === "number" && Number.isFinite(pointDepthM) && pointDepthM >= 0.15;
+  const hasMax = typeof maxDepthM === "number" && Number.isFinite(maxDepthM) && maxDepthM >= 0.15;
+  const refMax = Math.max(hasPt ? pointDepthM : 0, hasMax ? maxDepthM : 0);
+  const maxScaleM = Math.max(3.6, Math.min(6.5, Math.ceil(refMax + 0.65)));
+
+  const W = 310;
+  const H = 166;
+  const xL = 8;
+  const xR = 216;
+  const plotW = xR - xL;
+  const y0 = 144;
+  const yTop = 14;
+  const plotH = y0 - yTop;
+  const pxPerM = plotH / maxScaleM;
+  const yAt = (m) => y0 - Math.min(maxScaleM, Math.max(0, m)) * pxPerM;
+
+  // Background depth bands matching map palette
+  const bands = [
+    { a: 0, b: 0.15, fill: "rgba(148,163,184,0.12)" },
+    { a: 0.15, b: 0.6, fill: "rgba(34,211,238,0.20)" },
+    { a: 0.6, b: 1.5, fill: "rgba(14,165,233,0.24)" },
+    { a: 1.5, b: 2.5, fill: "rgba(99,102,241,0.26)" },
+    { a: 2.5, b: maxScaleM, fill: "rgba(244,63,94,0.26)" }
+  ];
+  const bandRects = bands
+    .filter((bn) => bn.a < maxScaleM)
+    .map((bn) => {
+      const ya = yAt(bn.a);
+      const yb = yAt(Math.min(bn.b, maxScaleM));
+      return `<rect x="${xL}" y="${yb.toFixed(1)}" width="${plotW}" height="${Math.max(0, ya - yb).toFixed(1)}" fill="${bn.fill}" />`;
+    })
+    .join("");
+
+  // House silhouette (2-storey HK village house: G/F 0..2.9m, 1/F slab 2.9m, roof eave 5.6m)
+  const hX = 16;
+  const hW = 58;
+  const yFloor1 = yAt(2.9);
+  const hTop = yAt(Math.min(5.6, maxScaleM));
+  const doorH = 2.05 * pxPerM;
+  const doorW = 14;
+  const win1Y = yAt(1.95);
+  const win1H = 0.95 * pxPerM;
+  const win2Bottom = 3.55;
+  const win2Top = 4.55;
+  const hasWin2 = maxScaleM >= 4.0 && yAt(win2Bottom) - Math.max(hTop + 3, yAt(win2Top)) >= 6;
+  const win2Html = hasWin2
+    ? `<rect x="${hX + 10}" y="${Math.max(hTop + 4, yAt(win2Top)).toFixed(1)}" width="15" height="${(yAt(win2Bottom) - Math.max(hTop + 4, yAt(win2Top))).toFixed(1)}" rx="1" class="ds-win" />
+       <rect x="${hX + 33}" y="${Math.max(hTop + 4, yAt(win2Top)).toFixed(1)}" width="15" height="${(yAt(win2Bottom) - Math.max(hTop + 4, yAt(win2Top))).toFixed(1)}" rx="1" class="ds-win" />`
+    : "";
+  const roofHtml = maxScaleM >= 5.2
+    ? `<polygon points="${hX - 4},${(hTop + 3).toFixed(1)} ${hX + hW + 4},${(hTop + 3).toFixed(1)} ${hX + hW - 6},${Math.max(yTop - 3, hTop - 7).toFixed(1)} ${hX + 6},${Math.max(yTop - 3, hTop - 7).toFixed(1)}" class="ds-sil" />`
+    : `<rect x="${hX - 3}" y="${hTop.toFixed(1)}" width="${hW + 6}" height="3" rx="1" class="ds-sil" />`;
+
+  const houseHtml = `
+    <g>
+      <rect x="${hX}" y="${hTop.toFixed(1)}" width="${hW}" height="${(y0 - hTop).toFixed(1)}" class="ds-sil" opacity="0.9" />
+      ${roofHtml}
+      <line x1="${hX - 1}" y1="${yFloor1.toFixed(1)}" x2="${hX + hW + 1}" y2="${yFloor1.toFixed(1)}" class="ds-win" stroke-width="1.4" opacity="0.85" />
+      <rect x="${hX + 10}" y="${(y0 - doorH).toFixed(1)}" width="${doorW}" height="${doorH.toFixed(1)}" rx="1" class="ds-win" />
+      <rect x="${hX + 32}" y="${win1Y.toFixed(1)}" width="16" height="${Math.max(5, win1H).toFixed(1)}" rx="1" class="ds-win" />
+      ${win2Html}
+      <text x="${hX + hW * 0.5}" y="${(y0 - 4).toFixed(1)}" text-anchor="middle" font-size="6.8" font-weight="700" class="ds-lbl-in" opacity="0.85">G/F</text>
+      ${yFloor1 - hTop >= 14 ? `<text x="${hX + hW * 0.5}" y="${(yFloor1 - 4).toFixed(1)}" text-anchor="middle" font-size="6.8" font-weight="700" class="ds-lbl-in" opacity="0.85">1/F</text>` : ""}
+    </g>`;
+
+  // Adult (1.70 m) & Child (1.05 m) silhouettes
+  const drawPerson = (cx, heightM) => {
+    const hPx = heightM * pxPerM;
+    const headR = Math.max(2.1, hPx * 0.095);
+    const headCy = y0 - hPx + headR;
+    const neckY = headCy + headR + 0.6;
+    const hipY = y0 - hPx * 0.44;
+    const sw = Math.max(3.6, hPx * 0.14);
+    return `
+      <g class="ds-sil">
+        <circle cx="${cx}" cy="${headCy.toFixed(1)}" r="${headR.toFixed(1)}" />
+        <rect x="${(cx - sw * 0.5).toFixed(1)}" y="${neckY.toFixed(1)}" width="${sw.toFixed(1)}" height="${Math.max(3, hipY - neckY).toFixed(1)}" rx="${(sw * 0.35).toFixed(1)}" />
+        <rect x="${(cx - sw * 0.44).toFixed(1)}" y="${(hipY - 1).toFixed(1)}" width="${(sw * 0.36).toFixed(1)}" height="${Math.max(3, y0 - hipY + 1).toFixed(1)}" rx="1" />
+        <rect x="${(cx + sw * 0.08).toFixed(1)}" y="${(hipY - 1).toFixed(1)}" width="${(sw * 0.36).toFixed(1)}" height="${Math.max(3, y0 - hipY + 1).toFixed(1)}" rx="1" />
+      </g>`;
+  };
+  const peopleHtml = drawPerson(94, 1.7) + drawPerson(113, 1.05);
+
+  // Sedan / HK Taxi silhouette (1.48 m tall, ~4.4 m scaled width -> 72 px)
+  const carX = 132;
+  const carW = 72;
+  const wheelR = Math.max(3.2, 0.32 * pxPerM);
+  const bodyBot = y0 - wheelR * 0.72;
+  const hoodY = y0 - 0.84 * pxPerM;
+  const roofY = y0 - 1.48 * pxPerM;
+  const carHtml = `
+    <g>
+      <path d="M${carX + 3},${bodyBot.toFixed(1)} L${carX + 3},${(hoodY + 3).toFixed(1)} Q${carX + 4},${hoodY.toFixed(1)} ${carX + 10},${hoodY.toFixed(1)} L${carX + 20},${hoodY.toFixed(1)} L${carX + 29},${roofY.toFixed(1)} L${carX + 53},${roofY.toFixed(1)} L${carX + 61},${hoodY.toFixed(1)} L${carX + carW - 6},${hoodY.toFixed(1)} Q${carX + carW - 2},${hoodY.toFixed(1)} ${carX + carW - 2},${(hoodY + 4).toFixed(1)} L${carX + carW - 2},${bodyBot.toFixed(1)} Z" class="ds-sil" opacity="0.92" />
+      <polygon points="${carX + 24},${(hoodY - 1).toFixed(1)} ${carX + 31},${(roofY + 2).toFixed(1)} ${carX + 41},${(roofY + 2).toFixed(1)} ${carX + 41},${(hoodY - 1).toFixed(1)}" class="ds-win" />
+      <polygon points="${carX + 43},${(hoodY - 1).toFixed(1)} ${carX + 43},${(roofY + 2).toFixed(1)} ${carX + 51.5},${(roofY + 2).toFixed(1)} ${carX + 58},${(hoodY - 1).toFixed(1)}" class="ds-win" />
+      <circle cx="${carX + 17}" cy="${(y0 - wheelR).toFixed(1)}" r="${wheelR.toFixed(1)}" class="ds-wheel" />
+      <circle cx="${carX + carW - 17}" cy="${(y0 - wheelR).toFixed(1)}" r="${wheelR.toFixed(1)}" class="ds-wheel" />
+    </g>`;
+
+  // Reference threshold lines + non-overlapping right-side pill labels
+  const refs = [
+    { m: 2.5, color: "#f43f5e", txt: isTc ? "2.5m 滅頂/1樓" : "2.5m Over head" },
+    { m: 1.5, color: "#818cf8", txt: isTc ? "1.5m 齊胸/車頂" : "1.5m Chest/Car" },
+    { m: 0.6, color: "#38bdf8", txt: isTc ? "0.6m 膝蓋/車輪" : "0.6m Knee/Tyre" },
+    { m: 0.15, color: "#22d3ee", txt: isTc ? "0.15m 路肩門檻" : "0.15m Kerb min" }
+  ];
+  // Top-down collision avoidance with >= 13.5px spacing
+  const positioned = refs.map((r) => ({ ...r, yLine: yAt(r.m), yLbl: yAt(r.m) }));
+  for (let i = 1; i < positioned.length; i++) {
+    if (positioned[i].yLbl - positioned[i - 1].yLbl < 13.5) {
+      positioned[i].yLbl = positioned[i - 1].yLbl + 13.5;
+    }
+  }
+  // Push back upward if bottom label exceeds y0 + 2
+  if (positioned[positioned.length - 1].yLbl > y0 + 2) {
+    positioned[positioned.length - 1].yLbl = y0 + 2;
+    for (let i = positioned.length - 2; i >= 0; i--) {
+      if (positioned[i + 1].yLbl - positioned[i].yLbl < 13.5) {
+        positioned[i].yLbl = positioned[i + 1].yLbl - 13.5;
+      }
+    }
+  }
+  const refHtml = positioned
+    .map((r) => {
+      const yL = r.yLine.toFixed(1);
+      const yT = r.yLbl.toFixed(1);
+      const elbow = Math.abs(r.yLbl - r.yLine) > 1.2
+        ? `<polyline points="${xR},${yL} ${xR + 3},${yT} ${xR + 6},${yT}" fill="none" stroke="${r.color}" stroke-width="0.9" opacity="0.7" />`
+        : `<line x1="${xR}" y1="${yL}" x2="${xR + 6}" y2="${yL}" stroke="${r.color}" stroke-width="1" opacity="0.8" />`;
+      return `
+        <line x1="${xL}" y1="${yL}" x2="${xR}" y2="${yL}" stroke="${r.color}" stroke-width="0.95" stroke-dasharray="3 2" opacity="0.82" />
+        ${elbow}
+        <text x="${xR + 8}" y="${(r.yLbl + 2.8).toFixed(1)}" font-size="7.9" font-weight="700" fill="${r.color}">${r.txt}</text>`;
+    })
+    .join("");
+
+  // Optional live water level overlays
+  let liveHtml = "";
+  if (hasPt) {
+    const yp = yAt(pointDepthM);
+    const ptLbl = isTc ? `此處 ${pointDepthM.toFixed(2)}m` : `Here ${pointDepthM.toFixed(2)}m`;
+    const badgeW = 68;
+    const badgeX = xR - badgeW - 4;
+    const badgeY = Math.max(yTop + 1, Math.min(y0 - 15, yp - 14));
+    liveHtml += `
+      <rect x="${xL}" y="${yp.toFixed(1)}" width="${plotW}" height="${Math.max(0, y0 - yp).toFixed(1)}" fill="rgba(14,165,233,0.34)" />
+      <line x1="${xL}" y1="${yp.toFixed(1)}" x2="${xR}" y2="${yp.toFixed(1)}" stroke="#38bdf8" stroke-width="2" />
+      <rect x="${badgeX}" y="${badgeY.toFixed(1)}" width="${badgeW}" height="12.5" rx="3" fill="#0284c7" stroke="#bae6fd" stroke-width="0.8" />
+      <text x="${badgeX + badgeW * 0.5}" y="${(badgeY + 9).toFixed(1)}" text-anchor="middle" font-size="7.6" font-weight="800" fill="#ffffff">${ptLbl}</text>`;
+  }
+  if (hasMax && maxDepthM > (hasPt ? pointDepthM : 0) + 0.18) {
+    const ym = yAt(maxDepthM);
+    const overflowArrow = maxDepthM > maxScaleM ? "▲" : "";
+    const mxLbl = isTc ? `${overflowArrow}最高 ${maxDepthM.toFixed(2)}m` : `${overflowArrow}Max ${maxDepthM.toFixed(2)}m`;
+    const badgeW = 66;
+    const badgeX = xL + 4;
+    const badgeY = Math.max(1, ym - 13);
+    liveHtml += `
+      <line x1="${xL}" y1="${ym.toFixed(1)}" x2="${xR}" y2="${ym.toFixed(1)}" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="4 2" />
+      <rect x="${badgeX}" y="${badgeY.toFixed(1)}" width="${badgeW}" height="12" rx="3" fill="#ea580c" stroke="#fed7aa" stroke-width="0.7" />
+      <text x="${badgeX + badgeW * 0.5}" y="${(badgeY + 8.6).toFixed(1)}" text-anchor="middle" font-size="7.4" font-weight="800" fill="#ffffff">${mxLbl}</text>`;
+  }
+
+  const groundTxt = isTc ? "0m 地面" : "0m Ground";
+  const hiddenTxt = isTc ? "< 15cm (0.15m) 不顯示" : "< 15cm (0.15m) hidden";
+
+  return `
+    <svg class="depth-scale-svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${isTc ? "水深高度對照圖" : "Flood depth scale graphic"}">
+      ${bandRects}
+      ${houseHtml}
+      ${peopleHtml}
+      ${carHtml}
+      ${liveHtml}
+      ${refHtml}
+      <line x1="${xL}" y1="${y0}" x2="${xR}" y2="${y0}" stroke="currentColor" stroke-width="1.5" opacity="0.65" />
+      <text x="${xL}" y="${H - 6}" text-anchor="start" font-size="7.8" font-weight="600" fill="currentColor" opacity="0.72">${groundTxt}</text>
+      <text x="${xR}" y="${H - 6}" text-anchor="end" font-size="7.4" fill="currentColor" opacity="0.62">${hiddenTxt}</text>
     </svg>`;
 }

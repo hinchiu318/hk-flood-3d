@@ -1,6 +1,6 @@
-import { I18N } from "./i18n.js?v=26";
+import { I18N } from "./i18n.js?v=27";
 import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=22";
-import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=22";
+import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=27";
 import { searchHKAddress, searchLocalHKPlaces } from "./hk_search.js?v=22";
 import { initAnalytics, trackEvent } from "./analytics.js?v=22";
 import { downloadShareCard } from "./share_card.js?v=22";
@@ -8,8 +8,9 @@ import {
   runMiniIcmSimulation,
   renderDepthFrameToDataUrl,
   renderRiskFrameToDataUrl,
-  buildHydrographSvg
-} from "./mini_icm_controller.js?v=26";
+  buildHydrographSvg,
+  buildDepthScaleSvg
+} from "./mini_icm_controller.js?v=27";
 
 const STYLES = {
   dark: "https://tiles.openfreemap.org/styles/dark",
@@ -1799,14 +1800,32 @@ function buildMiniIcmCardHtml(lat, lng, isOcean) {
       <button type="button" class="clim-chip ${mi.mode === "local" ? "active" : ""}" data-icm-mode="local" ${isRunning ? "disabled" : ""}>${escapeHtml(t.miniIcmModeLocal)}</button>
       <button type="button" class="clim-chip ${mi.mode === "catchment" ? "active" : ""}" data-icm-mode="catchment" ${isRunning ? "disabled" : ""}>${escapeHtml(t.miniIcmModeCatchment)}</button>
     </div>
+    <div class="mini-icm-mode-hint">${escapeHtml(mi.mode === "catchment" ? t.miniIcmModeCatchmentHint : t.miniIcmModeLocalHint)}</div>
     <div class="mini-icm-sliders">
       <label class="mini-icm-slider-row">
         <span>${escapeHtml(t.miniIcmRainLabel)}: <strong id="icmRainVal">${rainVal}</strong> mm/h</span>
-        <input id="icmRainSlider" type="range" min="40" max="260" step="5" value="${rainVal}" ${isRunning ? "disabled" : ""} />
+        <div class="mini-icm-presets" role="group" aria-label="HK Rainstorm Presets">
+          ${(t.miniIcmRainPresets || [])
+            .map(
+              (p) =>
+                `<button type="button" class="mini-icm-preset-chip ${p.cls} ${rainVal === p.v ? "active" : ""}" data-icm-rain="${p.v}" ${isRunning ? "disabled" : ""}>${escapeHtml(p.label)}</button>`
+            )
+            .join("")}
+        </div>
+        <input id="icmRainSlider" type="range" min="30" max="260" step="5" value="${rainVal}" ${isRunning ? "disabled" : ""} />
       </label>
       <label class="mini-icm-slider-row">
         <span>${escapeHtml(t.miniIcmDrainLabel)}: <strong id="icmDrainVal">${drainVal}</strong> mm/h</span>
+        <div class="mini-icm-presets is-3col" role="group" aria-label="Storm Drain Presets">
+          ${(t.miniIcmDrainPresets || [])
+            .map(
+              (p) =>
+                `<button type="button" class="mini-icm-preset-chip ${drainVal === p.v ? "active" : ""}" data-icm-drain="${p.v}" ${isRunning ? "disabled" : ""}>${escapeHtml(p.label)}</button>`
+            )
+            .join("")}
+        </div>
         <input id="icmDrainSlider" type="range" min="0" max="80" step="5" value="${drainVal}" ${isRunning ? "disabled" : ""} />
+        <div class="mini-icm-field-hint">${escapeHtml(t.miniIcmDrainHint || "")}</div>
       </label>
       <label class="mini-icm-bldg-toggle">
         <input id="icmBuildingsChk" type="checkbox" ${mi.useBuildings ? "checked" : ""} ${isRunning ? "disabled" : ""} />
@@ -1907,6 +1926,14 @@ function buildMiniIcmCardHtml(lat, lng, isOcean) {
              </div>`
           : ""
       }
+      ${
+        sim.peakPointDepthM >= 0.15 || sim.peakDomainDepthM >= 0.15
+          ? `<div class="depth-scale-wrap">
+               <div class="depth-scale-wrap-title">${escapeHtml(t.miniIcmDepthGraphicTitle)}</div>
+               ${buildDepthScaleSvg({ pointDepthM: sim.peakPointDepthM, maxDepthM: sim.peakDomainDepthM, lang: state.lang })}
+             </div>`
+          : ""
+      }
       <div class="mini-icm-player">
         <button id="icmPlayBtn" type="button" class="clim-chip ${mi.playing ? "active" : ""}">
           ${escapeHtml(mi.playing ? t.miniIcmPauseBtn : t.miniIcmPlayBtn)}
@@ -1956,6 +1983,31 @@ function bindMiniIcmCardEvents(body, lat, lng, tideMpd) {
     });
   });
 
+  const syncRainPresets = (val) => {
+    body.querySelectorAll("[data-icm-rain]").forEach((b) => {
+      b.classList.toggle("active", Number(b.dataset.icmRain) === val);
+    });
+  };
+  const syncDrainPresets = (val) => {
+    body.querySelectorAll("[data-icm-drain]").forEach((b) => {
+      b.classList.toggle("active", Number(b.dataset.icmDrain) === val);
+    });
+  };
+
+  body.querySelectorAll("[data-icm-rain]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (mi.status === "running") return;
+      const v = Number(btn.dataset.icmRain);
+      mi.rainMmHr = v;
+      const slider = body.querySelector("#icmRainSlider");
+      const lbl = body.querySelector("#icmRainVal");
+      if (slider) slider.value = String(v);
+      if (lbl) lbl.textContent = String(v);
+      syncRainPresets(v);
+    });
+  });
+
   const rainSlider = body.querySelector("#icmRainSlider");
   if (rainSlider) {
     rainSlider.addEventListener("input", (e) => {
@@ -1963,8 +2015,23 @@ function bindMiniIcmCardEvents(body, lat, lng, tideMpd) {
       mi.rainMmHr = v;
       const lbl = body.querySelector("#icmRainVal");
       if (lbl) lbl.textContent = String(v);
+      syncRainPresets(v);
     });
   }
+
+  body.querySelectorAll("[data-icm-drain]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (mi.status === "running") return;
+      const v = Number(btn.dataset.icmDrain);
+      mi.drainMmHr = v;
+      const slider = body.querySelector("#icmDrainSlider");
+      const lbl = body.querySelector("#icmDrainVal");
+      if (slider) slider.value = String(v);
+      if (lbl) lbl.textContent = String(v);
+      syncDrainPresets(v);
+    });
+  });
 
   const drainSlider = body.querySelector("#icmDrainSlider");
   if (drainSlider) {
@@ -1973,6 +2040,7 @@ function bindMiniIcmCardEvents(body, lat, lng, tideMpd) {
       mi.drainMmHr = v;
       const lbl = body.querySelector("#icmDrainVal");
       if (lbl) lbl.textContent = String(v);
+      syncDrainPresets(v);
     });
   }
 
@@ -2542,6 +2610,11 @@ function renderCustomInspector(pin) {
           ? `<div style="font-size:11px;color:var(--text-secondary);margin-top:5px;line-height:1.45;">${escapeHtml(surgeMetaText)}</div>`
           : ""
       }
+      ${
+        sample && sample.isFlooded && sample.depthM >= 0.15
+          ? `<div class="depth-scale-wrap">${buildDepthScaleSvg({ pointDepthM: sample.depthM, lang: state.lang })}</div>`
+          : ""
+      }
     </div>
 
     ${buildRainImpactCardHtml(pin.lat, pin.lng, sample)}
@@ -2815,6 +2888,11 @@ function renderInspector(loc) {
           ? `<div style="font-size:11px;color:var(--text-secondary);margin-top:5px;line-height:1.45;">${escapeHtml(surgeMetaText)}</div>`
           : ""
       }
+      ${
+        sample && sample.isFlooded && sample.depthM >= 0.15
+          ? `<div class="depth-scale-wrap">${buildDepthScaleSvg({ pointDepthM: sample.depthM, lang: state.lang })}</div>`
+          : ""
+      }
     </div>
 
     ${buildRainImpactCardHtml(loc.lat, loc.lng, sample)}
@@ -2970,6 +3048,9 @@ function applyTranslations() {
   setText("depthLegendTitle", t.legendTitle);
   t.depthBands.forEach((txt, idx) => setText(`depthBand${idx}`, txt));
   setText("depthRainChipText", t.depthRainChip);
+  setText("depthVisualBtn", t.depthVisualBtn);
+  setText("depthVisualTitle", t.depthVisualTitle);
+  renderDepthVisualPopover();
   setText("mobNearLabel", t.mobileNearBtn);
   setText("mobCtrlLabel", t.mobileControlsBtn);
   setText("saveCardLabel", t.shareCardBtn);
@@ -3932,6 +4013,31 @@ function bindUI() {
     if (e.target === donateModal) donateModal.classList.add("hidden");
   });
 
+  // Flood Depth Visual Comparison Popover
+  const depthPop = document.getElementById("depthVisualPopover");
+  const depthBtn = document.getElementById("depthVisualBtn");
+  const closeDepthPop = () => {
+    depthPop?.classList.add("hidden");
+    depthBtn?.setAttribute("aria-expanded", "false");
+  };
+  depthBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isHidden = depthPop?.classList.toggle("hidden");
+    depthBtn.setAttribute("aria-expanded", isHidden ? "false" : "true");
+    if (!isHidden) renderDepthVisualPopover();
+  });
+  document.getElementById("closeDepthVisualBtn")?.addEventListener("click", closeDepthPop);
+  document.addEventListener("click", (e) => {
+    if (
+      depthPop &&
+      !depthPop.classList.contains("hidden") &&
+      !depthPop.contains(e.target) &&
+      e.target !== depthBtn
+    ) {
+      closeDepthPop();
+    }
+  });
+
   // Guide & Assumptions Modal
   const modal = document.getElementById("guideModal");
   document.getElementById("guideBtn").addEventListener("click", () => {
@@ -4040,6 +4146,23 @@ function renderDonate() {
       }
     });
   }
+}
+
+function renderDepthVisualPopover() {
+  const body = document.getElementById("depthVisualBody");
+  if (!body) return;
+  const t = I18N[state.lang];
+  const swClasses = ["sw-1", "sw-2", "sw-3", "sw-4"];
+  const swatches = t.depthBands
+    .map(
+      (lbl, i) =>
+        `<span class="depth-visual-sw-item"><span class="depth-swatch ${swClasses[i]}"></span>${escapeHtml(lbl)}</span>`
+    )
+    .join("");
+  body.innerHTML = `
+    <div class="depth-visual-swatches">${swatches}</div>
+    ${buildDepthScaleSvg({ lang: state.lang })}
+    <div class="depth-visual-sub">${escapeHtml(t.depthVisualSub)}</div>`;
 }
 
 function setText(id, text) {

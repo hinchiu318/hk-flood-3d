@@ -1,6 +1,6 @@
-import { I18N } from "./i18n.js?v=31";
+import { I18N } from "./i18n.js?v=32";
 import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=22";
-import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=31";
+import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=32";
 import { searchHKAddress, searchLocalHKPlaces } from "./hk_search.js?v=22";
 import { initAnalytics, trackEvent } from "./analytics.js?v=22";
 import { downloadShareCard } from "./share_card.js?v=22";
@@ -93,6 +93,7 @@ const demPack = new TilePackArchive(
 );
 let map = null;
 let hoverPopup = null;
+let pipePopup = null;
 let customMarker = null;
 let surgeTileTimer = null;
 let beaconRefreshTimer = null;
@@ -710,6 +711,14 @@ function initMap() {
     offset: 14
   });
 
+  pipePopup = new maplibregl.Popup({
+    closeButton: true,
+    closeOnClick: true,
+    maxWidth: "320px",
+    className: "pipe-popup-wrap",
+    offset: 10
+  });
+
   map.on("style.load", () => {
     stormwaterStyleLoaded = true;
     setup3DScene().catch((err) => {
@@ -738,11 +747,29 @@ function initMap() {
       ? map.queryRenderedFeatures(e.point, { layers: queryLayers })
       : [];
     if (hits.length > 0 && hits[0].properties?.id) {
+      pipePopup?.remove();
       selectLocation(hits[0].properties.id, true);
       return;
     }
 
+    // Check optional DSD stormwater conduits/culverts (±4px tolerance so thin lines are easy to click)
+    if (state.layers.stormPipes) {
+      const pipeLayers = ["stormwater-culverts", "stormwater-pipes"].filter((id) => Boolean(map.getLayer(id)));
+      if (pipeLayers.length) {
+        const bbox = [
+          [e.point.x - 4, e.point.y - 4],
+          [e.point.x + 4, e.point.y + 4]
+        ];
+        const pipeHits = map.queryRenderedFeatures(bbox, { layers: pipeLayers });
+        if (pipeHits.length > 0) {
+          openStormPipePopup(pipeHits[0].properties || {}, e.lngLat);
+          return;
+        }
+      }
+    }
+
     // Tap anywhere inside Hong Kong LiDAR bounds -> Personal Risk Card!
+    pipePopup?.remove();
     const { lat, lng } = e.lngLat;
     const [west, south, east, north] = lidar.bounds;
     if (lng >= west && lng <= east && lat >= south && lat <= north) {
@@ -785,6 +812,34 @@ function initMap() {
         )
         .addTo(map);
     } else {
+      // Hover hint for CSDI stormwater pipes/culverts when layer is active
+      if (state.layers.stormPipes) {
+        const pipeLayers = ["stormwater-culverts", "stormwater-pipes"].filter((id) => Boolean(map.getLayer(id)));
+        if (pipeLayers.length) {
+          const ph = map.queryRenderedFeatures(
+            [
+              [e.point.x - 3, e.point.y - 3],
+              [e.point.x + 3, e.point.y + 3]
+            ],
+            { layers: pipeLayers }
+          );
+          if (ph.length > 0) {
+            const pp = ph[0].properties || {};
+            const t = I18N[state.lang];
+            map.getCanvas().style.cursor = "pointer";
+            const szTxt = formatPipeSizeText(pp);
+            const kLbl = t.pipeKindLabels?.[Number(pp.kind) || 0] || "";
+            hoverPopup
+              .setLngLat(e.lngLat)
+              .setHTML(
+                `<div style="font-weight:700;margin-bottom:2px;">${escapeHtml(kLbl)} ${escapeHtml(szTxt)}</div>
+                 <div style="font-size:10.5px;opacity:0.85;">${escapeHtml(pp.fid ? `${pp.fid} · ` : "")}${escapeHtml(t.pipeHoverHint)}</div>`
+              )
+              .addTo(map);
+            return;
+          }
+        }
+      }
       map.getCanvas().style.cursor = "";
       hoverPopup.remove();
     }
@@ -1344,7 +1399,7 @@ function applyTerrainToggle() {
 // Official DSD Drainage Records (CSDI), stormwater layers only, pre-compacted into
 // ./data/stormwater_pipes.json by scripts/build_stormwater_pipes.py.
 // Reference geometry only: NOT a pipe-network hydraulic model.
-const STORMWATER_DATA_URL = "./data/stormwater_pipes.json";
+const STORMWATER_DATA_URL = "./data/stormwater_pipes.json?v=32";
 const STORMWATER_PIPE_MINZOOM = 13;
 const STORMWATER_MANHOLE_MINZOOM = 15;
 const STORMWATER_LAYER_IDS = ["stormwater-culverts", "stormwater-pipes", "stormwater-manholes"];
@@ -1354,17 +1409,158 @@ let stormwaterStatus = "idle"; // idle | loading | ready | error
 let stormwaterStyleWaitBound = false;
 let stormwaterStyleWaitTimer = null;
 
-function linesToGeoJSON(lines, kinds) {
+function linesToGeoJSON(lines, lineAttrs, materials, kinds) {
   const features = [];
-  for (const flat of lines) {
+  const hasAttrs = Array.isArray(lineAttrs) && lineAttrs.length === lines.length;
+  const mats = Array.isArray(materials) ? materials : [];
+  for (let idx = 0; idx < lines.length; idx++) {
+    const flat = lines[idx];
     if (!kinds.includes(flat[0])) continue;
     const coords = [];
     for (let i = 1; i + 1 < flat.length; i += 2) coords.push([flat[i], flat[i + 1]]);
-    if (coords.length >= 2) {
-      features.push({ type: "Feature", properties: { kind: flat[0] }, geometry: { type: "LineString", coordinates: coords } });
+    if (coords.length < 2) continue;
+    const props = { kind: flat[0] };
+    if (hasAttrs) {
+      const a = lineAttrs[idx];
+      props.w = Number(a[0]) || 0;
+      props.h = Number(a[1]) || 0;
+      props.c = Number(a[2]) || 1;
+      props.us = a[3] === null || a[3] === undefined ? null : Number(a[3]);
+      props.ds = a[4] === null || a[4] === undefined ? null : Number(a[4]);
+      props.len = Number(a[5]) || 0;
+      props.mat = mats[Number(a[6]) || 0] || "";
+      props.fid = a[7] || "";
     }
+    features.push({ type: "Feature", properties: props, geometry: { type: "LineString", coordinates: coords } });
   }
   return { type: "FeatureCollection", features };
+}
+
+function formatPipeSizeText(props) {
+  const kind = Number(props?.kind) || 0;
+  const w = Number(props?.w) || 0;
+  const h = Number(props?.h) || 0;
+  const cells = Math.max(1, Number(props?.c) || 1);
+  if (w <= 0) return "--";
+  const prefix = cells > 1 ? `${cells} × ` : "";
+  if (kind === 2 || (h > 0 && h !== w)) {
+    return `${prefix}${w} × ${h > 0 ? h : w} mm`;
+  }
+  return `${prefix}Ø ${w} mm`;
+}
+
+function computePipeHydraulics(props) {
+  const kind = Number(props?.kind) || 0;
+  const wMm = Number(props?.w) || 0;
+  const hMm = Number(props?.h) || 0;
+  const cells = Math.max(1, Number(props?.c) || 1);
+  const lenM = Number(props?.len) || 0;
+  const usRaw = props?.us;
+  const dsRaw = props?.ds;
+  const us = usRaw === null || usRaw === undefined || usRaw === "" || !Number.isFinite(Number(usRaw)) ? null : Number(usRaw);
+  const ds = dsRaw === null || dsRaw === undefined || dsRaw === "" || !Number.isFinite(Number(dsRaw)) ? null : Number(dsRaw);
+
+  if (wMm <= 0) return null;
+  const wM = wMm / 1000.0;
+  const hM = (hMm > 0 ? hMm : wMm) / 1000.0;
+  const isRect = kind === 2 || (hMm > 0 && hMm !== wMm);
+  const areaOne = isRect ? wM * hM : Math.PI * 0.25 * wM * wM;
+  const perimOne = isRect ? 2.0 * (wM + hM) : Math.PI * wM;
+  const rh = areaOne / Math.max(perimOne, 1e-6);
+  const totalArea = areaOne * cells;
+
+  let slope = 0.005;
+  let isActualSlope = false;
+  let isAdverse = false;
+  if (us !== null && ds !== null && lenM >= 1.0) {
+    if (ds > us + 0.01) {
+      isAdverse = true;
+    } else {
+      const sRaw = (us - ds) / lenM;
+      if (sRaw >= 0.0002 && sRaw <= 0.30) {
+        slope = sRaw;
+        isActualSlope = true;
+      }
+    }
+  }
+
+  const manningN = 0.015;
+  const vFull = (1.0 / manningN) * Math.pow(rh, 2.0 / 3.0) * Math.sqrt(slope);
+  const qFull = totalArea * vFull;
+  return { wM, hM, cells, isRect, totalArea, slope, isActualSlope, isAdverse, us, ds, lenM, vFull, qFull };
+}
+
+function openStormPipePopup(props, lngLat) {
+  if (!map || !pipePopup) return;
+  const t = I18N[state.lang];
+  const kind = Number(props?.kind) || 0;
+  const kindLabel = t.pipeKindLabels?.[kind] || "Stormwater Pipe";
+  const sizeText = formatPipeSizeText(props);
+  const hyd = computePipeHydraulics(props);
+  const fid = props?.fid ? String(props.fid) : "";
+  const mat = props?.mat ? String(props.mat) : "--";
+
+  const activeLevels = getActiveWaterLevels();
+  const gKey = lidar.getGaugeKeyAtLatLng(lngLat.lat, lngLat.lng);
+  const seaMpd = Number(activeLevels[gKey] || 0);
+  const gName = getGaugeDisplayName(gKey);
+
+  let invText = t.pipeMissingInvert;
+  let slopeText = `1:${Math.round(1 / 0.005)}${t.pipeNominalSlopeTag}`;
+  let tideHtml = `<div class="pipe-popup-tide">${escapeHtml(t.pipeTideNoIl)}</div>`;
+
+  if (hyd) {
+    if (hyd.us !== null && hyd.ds !== null) {
+      invText = `${hyd.us.toFixed(2)} → ${hyd.ds.toFixed(2)}`;
+    } else if (hyd.us !== null) {
+      invText = `US ${hyd.us.toFixed(2)} / DS --`;
+    } else if (hyd.ds !== null) {
+      invText = `US -- / DS ${hyd.ds.toFixed(2)}`;
+    }
+
+    if (hyd.isActualSlope) {
+      slopeText = `1:${Math.max(1, Math.round(1 / hyd.slope))} (${(hyd.slope * 100).toFixed(2)}%)`;
+    } else if (hyd.isAdverse) {
+      slopeText = `${t.pipeNominalSlopeTag}${t.pipeAdverseSlope}`;
+    }
+
+    if (hyd.ds !== null && seaMpd > 0.1) {
+      const crown = hyd.ds + hyd.hM;
+      if (seaMpd >= crown) {
+        tideHtml = `<div class="pipe-popup-tide is-submerged">${escapeHtml(t.pipeTideSubmerged(seaMpd, gName))}</div>`;
+      } else if (seaMpd > hyd.ds) {
+        tideHtml = `<div class="pipe-popup-tide is-partial">${escapeHtml(t.pipeTidePartial(seaMpd, gName))}</div>`;
+      } else {
+        tideHtml = `<div class="pipe-popup-tide is-free">${escapeHtml(t.pipeTideFree(seaMpd, gName))}</div>`;
+      }
+    }
+  }
+
+  const lenStr = hyd && hyd.lenM > 0 ? `${hyd.lenM.toFixed(1)} m` : "--";
+  const qStr = hyd ? `${hyd.qFull >= 10 ? hyd.qFull.toFixed(1) : hyd.qFull.toFixed(2)} m³/s` : "--";
+  const vStr = hyd ? `${hyd.vFull.toFixed(2)} m/s` : "--";
+
+  const html = `
+    <div class="pipe-popup">
+      <div class="pipe-popup-head">
+        <span class="pipe-popup-badge ${kind === 2 ? "is-culvert" : ""}">${escapeHtml(kindLabel)}</span>
+        <span class="pipe-popup-id">${escapeHtml(fid || sizeText)}</span>
+      </div>
+      <div class="pipe-popup-grid">
+        <span class="pipe-popup-lbl">${escapeHtml(t.pipeSizeLabel)}</span><span class="pipe-popup-val">${escapeHtml(sizeText)}</span>
+        <span class="pipe-popup-lbl">${escapeHtml(t.pipeMaterialLabel)}</span><span class="pipe-popup-val">${escapeHtml(mat)}</span>
+        <span class="pipe-popup-lbl">${escapeHtml(t.pipeLengthLabel)}</span><span class="pipe-popup-val">${escapeHtml(lenStr)}</span>
+        <span class="pipe-popup-lbl">${escapeHtml(t.pipeInvertLabel)}</span><span class="pipe-popup-val">${escapeHtml(invText)}</span>
+        <span class="pipe-popup-lbl">${escapeHtml(t.pipeSlopeLabel)}</span><span class="pipe-popup-val">${escapeHtml(slopeText)}</span>
+        <span class="pipe-popup-lbl">${escapeHtml(t.pipeCapacityLabel)}</span><span class="pipe-popup-val is-cap">${escapeHtml(qStr)}</span>
+        <span class="pipe-popup-lbl">${escapeHtml(t.pipeVelLabel)}</span><span class="pipe-popup-val">${escapeHtml(vStr)}</span>
+      </div>
+      ${tideHtml}
+      <div class="pipe-popup-note">${escapeHtml(t.pipePopupFootnote)}</div>
+    </div>`;
+
+  hoverPopup?.remove();
+  pipePopup.setLngLat(lngLat).setHTML(html).addTo(map);
 }
 
 function manholesToGeoJSON(flat) {
@@ -1398,9 +1594,11 @@ function loadStormwaterData() {
       .then((d) => {
         if (!d) return;
         const lines = Array.isArray(d.lines) ? d.lines : [];
+        const lineAttrs = Array.isArray(d.line_attrs) ? d.line_attrs : null;
+        const materials = Array.isArray(d.materials) ? d.materials : [];
         stormwaterGeo = {
-          pipes: linesToGeoJSON(lines, [0, 1]),
-          culverts: linesToGeoJSON(lines, [2]),
+          pipes: linesToGeoJSON(lines, lineAttrs, materials, [0, 1]),
+          culverts: linesToGeoJSON(lines, lineAttrs, materials, [2]),
           manholes: manholesToGeoJSON(Array.isArray(d.manholes) ? d.manholes : [])
         };
         try {
@@ -1471,8 +1669,8 @@ function ensureStormwaterLayers() {
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": dark ? "#5eead4" : "#0f766e",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 13, 1.6, 15, 3.2, 17.5, 6],
-        "line-opacity": 0.9
+        "line-width": ["interpolate", ["linear"], ["zoom"], 13, 1.8, 15, 3.6, 17.5, 6.4],
+        "line-opacity": 0.92
       }
     }, beforeId);
   }
@@ -1485,7 +1683,14 @@ function ensureStormwaterLayers() {
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": dark ? "#38bdf8" : "#0369a1",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.7, 15, 1.6, 17.5, 3.4],
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          13, ["case", [">=", ["coalesce", ["get", "w"], 0], 1200], 1.4, 0.7],
+          15, ["case", [">=", ["coalesce", ["get", "w"], 0], 1200], 3.0, [">=", ["coalesce", ["get", "w"], 0], 600], 2.0, 1.3],
+          17.5, ["case", [">=", ["coalesce", ["get", "w"], 0], 1200], 5.4, [">=", ["coalesce", ["get", "w"], 0], 600], 3.8, 2.5]
+        ],
         "line-opacity": 0.9
       }
     }, beforeId);

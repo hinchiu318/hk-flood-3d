@@ -282,15 +282,15 @@ export const I18N = {
     modalCanList: [
       "呈現全港 5 米官方 LiDAR 地形高程（mPD）及低窪海岸連通範圍。",
       "同步套用 4 個潮汐站流域推算（現況至 2100 年、正常大潮至 200 年一遇）。",
-      "以全港 35m 物理 2D 淺水波（SDM 4 區降雨 Table 2a–2d ＋ Table 9 MHHW 尾水）及點擊式 MiniICM 2D（~10m 建築物繞流）評估暴雨積水深度、DEFRA HR 風險及高潮頂托。",
-      "整合渠務署三大官方易水浸地點、歷史重大水浸實錄與天文台實時警告、雨量及潮位。"
+      "內置 Rattle ICM 全集水區 1D / 2D / 1D–2D 耦合水力引擎（載入真實 CSDI 渠務署雨水渠管管徑、渠底高程 IL 及沙井井蓋 CL）：支援 DSD SDM 2–500 年重現期 × 15m–24h 暴雨歷時、1D 縱剖面圖（Long Section）、過程線（Hydrograph）、渠管使用率主題及一鍵批量多重現期對比。",
+      "結合全港 35m 物理 2D 淺水波、MiniICM 2D（~10m 建築物繞流）、渠務署三大官方易水浸地點及天文台實時警告、雨量與潮位。"
     ],
     modalCannotTitle: "本模型做唔到啲乜",
     modalCannotList: [
-      "並非 1D/2D 地下雨水渠網水力模擬；目前網頁版本只疊加渠務署公開渠圖幾何作參考，尚未載入管徑與渠底高程作 1D 管網水力演算，亦未計入蓄洪池（如大坑東、跑馬地）實時排洪（僅以等效去水率 mm/h 近似）。",
-      "未計入個別屋苑擋水板、防浪牆細節、抽水站效能、動態潮波演算或越堤巨浪衝擊。",
-      "全港 35m 暴雨層與 MiniICM 2D 屬公眾篩查級物理水深估算（<150 mm 不顯示），2100 年屬維持現有基建之壓力測試，不代表官方水浸預測。",
-      "不能取代法定水浸影響評估（DIA）、保險核保或專業工程簽核報告。"
+      "尚未納入個別大型地下蓄洪池（如大坑東、跑馬地）之實時閘門／抽水泵調度規則，以及私人屋苑內部地庫排水與微細路緣細節。",
+      "部分 CSDI 公開沙井記錄缺少官方渠底高程（IL），1D/2D 耦合引擎會按相連渠管渠底推算補齊，實際工程仍須以竣工圖（As-built）核對。",
+      "未計入個別防浪牆細部、動態潮波演算或越堤巨浪衝擊；2100 年情景屬維持現有基建之氣候壓力測試。",
+      "不能取代法定排洪影響評估（DIA）、保險核保或註冊專業工程師（RPE）簽核報告。"
     ],
     modalTitle: "方法說明、免責聲明與數據來源",
     printReportTitle: "香港水浸風險圖｜一頁地點篩查摘要",
@@ -370,10 +370,10 @@ export const I18N = {
     modalAssumptions: [
       "【海岸風暴潮模擬】以地政總署 5m 數碼地形（LiDAR DTM）進行「海岸連通靜態淹浸（Bathtub）」與河道橋樑穿通估算，並套用 4 個官方潮汐站流域分區（NP/QB、TPK、TBT、大澳）。模型未計入微細防浪牆、擋水板、抽水站實時效能、動態潮波演算及越堤海浪。",
       "【第一層：全港 35m 物理 2D 暴雨內澇層】已由舊版 D8/TWI 經驗指數全面升級為 Bates et al. (2010) 2D 局部慣性淺水波預計算（13 場按現況／2050／2100 分組：現況與 2050 各 2/10/50/200 年、2100 為 2/10/50 年＋SSP2-4.5/SSP5-8.5 兩場 200 年，中間重現期於該年份內線性內插，質量誤差 0.00%）。採用渠務署《雨水排放系統手冊》(SDM Corr. 1/2024 & SDM 2018) 官方 4 區降雨（Table 2a–2d）、各年份對應之 Corr. 1/2022 Table 9 四站 MHHW＋SLR 單向尾水頂托、3 條主要截洪隧道及截洪溝、山坡 SCS-CN=72 入滲與市區 30 mm/h 等效排水；< 150 mm 不顯示。2100 年結果屬維持現有基建不升級下之氣候壓力測試（Do-Nothing Baseline）。",
-      "【非地下渠網 1D 管網水力模擬】雖然地表已採用 2D 淺水波，但目前網頁版本只疊加渠務署公開渠圖幾何作參考，尚未載入管徑與渠底高程作 1D 管網水力演算，僅以均勻等效去水率（30 mm/h）近似，未計入個別蓄洪池（如大坑東、跑馬地）及抽水站實時效能。",
+      "【第三層：Rattle ICM 全集水區 1D / 2D / 1D–2D 耦合水力引擎】採用 Anthropic Rattle 形式化驗證核心（rattle_icm/kernel，以 AnTT 驗證 1D 渠網拓撲邊界、沙井耦合唯一性及離散毫升質量守恆），直接載入 CSDI 渠務署 v3 雨水渠管（管徑、箱形暗渠、上下游渠底高程 US_IL/DS_IL、物料糙率）及沙井（官方 SMH 編號、井蓋高程 CL、渠底高程 IL），追蹤整個上游集水區至出海口進行 1D 聖維南（Preissmann Slot）＋ 2D 淺水波 ＋ 雙向堰流／孔口流沙井耦合演算，並提供 DSD SDM 2–500 年重現期 × 15m–24h 歷時 IDF 芝加哥雨型、1D 縱剖面圖（Long Section）、節點／渠管過程線（Hydrograph）、渠管使用率主題、2D 時序動畫及一鍵多重現期批量對比（本地執行 python rattle_icm/tools/local_server.py 即時啟用）。",
       "【第二層即時 2D 模擬（MiniICM 2D）】於瀏覽器 Web Worker 先以 35m LiDAR D8 追蹤上游集水區（已納入港島西、荔枝角及荃灣 3 條雨水排放隧道與大潭／城門／大欖山邊截洪溝 ≥45 mPD 攔截）及外部下游大支流匯流頂托，再於有界限網格（≤22,500 格，約 10–35m）求解 Bates (2010) 2D 淺水波方程，支援 3 種出海口潮位邊界（日常 MHHW+SLR／SDM Table 11 設計組合／左側極端風暴潮複合）、SDM 4 區預設雨量、Urban/Rural 分離徑流（山坡 SCS-CN=72, Ia=0.05S）、空間糙率（n=0.025/0.070）、OpenFreeMap 建築物阻擋、雙向海岸潮位與靜水預充初值及 DEFRA HR 風險分級（<150 mm 不顯示）。顯示期間自動淡化全港 35m 暴雨圖層。",
       "【複合水浸提示】當地點同時位於暴雨積水區（≥ 150 mm）且地面高程低於或接近「該區推算海平面 + 1.5 米」時，會標記高潮頂托排水（Tide-locking）複合風險。",
-      "【雨水渠管參考圖層】可選的雨水渠管圖層只將渠務署公開渠圖記錄（經 CSDI 發布，與地政總署 GeoInfo Map 所示相同）中的雨水渠管、多管、雨水箱形暗渠／隧道及雨水沙井幾何疊加於地圖上，只供參考位置；不包括污水及合流渠，不含管徑、坡度或流量計算，亦不會改變暴雨內澇潛勢層的計算結果。",
+      "【雨水渠管與沙井圖層（CSDI v3）】疊加渠務署公開雨水渠管、多聯管、箱形暗渠／隧道（125,712 段）及雨水沙井（78,525 個，含官方 SMH 編號、井蓋高程 CL 及渠底高程 IL）。點擊任何渠管或沙井均可查看官方編號、尺寸、高程（CL/IL）、坡度、估算滿管排洪能力（m³/s）與潮位頂托狀態，並直接驅動 Rattle ICM 全集水區 1D/2D 耦合模擬。",
       "【高程與潮位基準】所有地形與推算海平面均以香港主水平基準（mPD）計量；天文台開放數據今日天文潮（原為海圖基準 mCD）已換算為 mPD（mPD = mCD − 0.146），且僅為天文潮預測（未含即時風暴潮增水）。"
     ],
     themeDark: "夜間模式",
@@ -689,14 +689,14 @@ export const I18N = {
     modalCanList: [
       "Visualise Hong Kong 5m LandsD LiDAR terrain elevation (mPD) and sea-connected coastal exposure.",
       "Apply 4-basin tide-gauge projections (Present to 2100, High Tide to 200-yr return period).",
-      "Simulate inland extreme-rain depth, DEFRA HR hazard, and tide-locking via territory-wide 35m 2D shallow-water physics (DSD 4-zone SDM rainfall + Table 9 MHHW) and on-demand ~10m MiniICM 2D.",
-      "Overlay all 3 official DSD flood-prone categories, public historical flood events, and live HKO feeds."
+      "Run full-catchment 1D, 2D, and coupled 1D/2D urban drainage simulations via Rattle ICM (ingesting official CSDI v3 DSD pipe sizes, invert levels, and manhole CL/IL) across DSD SDM 2–500 yr return periods × 15m–24h durations, complete with Long Sections, Hydrographs, map themes, and batch multi-RP comparisons.",
+      "Combine territory-wide 35m 2D shallow-water physics, ~10m MiniICM 2D, all 3 official DSD flood-prone categories, and live HKO feeds."
     ],
     modalCannotTitle: "What This Tool Cannot Do",
     modalCannotList: [
-      "Not a 1D/2D underground stormwater pipe-network model — the current web version overlays public DSD geometry for reference only and does not yet ingest pipe diameters/inverts into a 1D conduit solver, nor storage tanks (e.g. Tai Hang Tung, Happy Valley).",
-      "Does not model fine seawalls, demountable flood barriers, pumping stations, wave routing, or wave overtopping.",
-      "Territory-wide 35m 2D and MiniICM 2D depths (<150 mm hidden) are public screening estimates (2100 is a Do-Nothing infrastructure stress test), not official flood warnings.",
+      "Does not yet model real-time gate/pump control rules for major underground storage tanks (e.g. Tai Hang Tung, Happy Valley), private basement drains, or micro-curb details.",
+      "Where public CSDI manhole records omit official Invert Level (IL), Rattle ICM infers IL from connected conduit inverts; formal design must verify against as-built records.",
+      "Does not model fine seawalls, wave routing, or wave overtopping; 2100 represents a Do-Nothing infrastructure stress test.",
       "Cannot replace statutory Drainage Impact Assessments (DIA), insurance underwriting, or RPE-certified reports."
     ],
     modalTitle: "Methodology, Disclaimer & Data Sources",
@@ -777,10 +777,10 @@ export const I18N = {
     modalAssumptions: [
       "[Coastal Storm Surge] Uses LandsD 5m LiDAR DTM in a static sea-connected bathtub model (with bridge-piercing river connectivity) driven by the 4 official tide-gauge basin zones (NP/QB, TPK, TBT, Tai O). Does NOT model fine seawalls, demountable flood barriers, pumping stations, hydrodynamic wave routing, or wave overtopping.",
       "[Tier 1: Territory-Wide 35m Physical 2D Pluvial Layer] Upgraded from the retired D8/TWI heuristic to offline Bates et al. (2010) local-inertial 2D shallow-water simulations (13 horizon-matched scenarios across Present / 2050 / 2100: 2/10/50/200-yr each, plus SSP2-4.5 & SSP5-8.5 200-yr for 2100; interpolated strictly within the selected horizon, 0.00% mass error). Uses official HK DSD SDM 4-zone rainfall (Corr. 1/2024 Tables 2a/2d & SDM 2018 Tables 2b/2c), horizon-matched Corr. 1/2022 Table 9 MHHW+SLR one-way outfall tailwater, major HK drainage tunnels/catchwaters, rural SCS-CN=72, and urban 30 mm/h equivalent drainage; hides depths < 150 mm. 2100 projections represent a Do-Nothing infrastructure stress test.",
-      "[No 1D Underground Pipe Network Simulation] While overland flow uses 2D shallow-water physics, the current web version overlays public DSD geometry for reference only and does not yet ingest pipe diameters/inverts into a 1D conduit solver. Drainage is approximated with a uniform abstraction rate (30 mm/h), excluding individual storage tanks (e.g. Tai Hang Tung, Happy Valley) and pumping stations.",
+      "[Tier 3 Full-Catchment 1D / 2D / 1D–2D Engine — Rattle ICM] Built on a formally verified Anthropic Rattle kernel (rattle_icm/kernel proving 1D topology bounds, unique manhole coupling, and exact discrete volume conservation in AnTT). Ingests official CSDI v3 DSD stormwater conduits (diameters, box culverts, US_IL/DS_IL, material roughness) and manholes (SMH ID, Cover Level CL, Invert Level IL), traces the full upstream catchment to outfall, and solves coupled 1D Saint-Venant (Preissmann Slot) + 2D SWE + bidirectional weir/orifice manhole exchange across HK DSD SDM 2–500 yr × 15m–24h IDF storms with interactive Long Sections, Hydrographs, pipe utilization themes, 2D animation frames, and one-click batch multi-RP comparisons (start via python rattle_icm/tools/local_server.py).",
       "[Tier 2 Live 2D Solver — MiniICM 2D] Runs inside a browser Web Worker: traces the upstream catchment on 35m LiDAR D8 (incorporating HK West, Lai Chi Kok & Tsuen Wan Drainage Tunnels plus Tai Tam/Shing Mun/Tai Lam catchwaters at ≥45 mPD) and auto-injects external downstream tributary inflows for confluence backwater, then solves Bates (2010) local-inertial 2D shallow-water equations (≤22,500 cells, ~10–35m) with a 3-mode outfall tailwater selector (MHHW+SLR / SDM Table 11 / Extreme Surge), SDM 4-zone default rainfall, Urban/Rural SCS-CN=72 (Ia=0.05S), spatial Manning n=0.025/0.070, OpenFreeMap building blockage, bidirectional coastal tide with hydrostatic IC, and DEFRA HR hazard bands (<150 mm hidden). Auto-dims the Tier 1 35m pluvial layer while active.",
       "[Compound Flood Flag] Triggered when a spot lies in a pluvial flood zone (≥ 150 mm) AND ground elevation is within +1.5 m above the local projected sea level (indicating potential high-tide tailwater locking of gravity drains).",
-      "[Stormwater Pipe Reference Layer] The optional pipe layer only overlays the geometry of stormwater pipes, multiple pipes, stormwater box culverts/tunnels and stormwater manholes from the public DSD Drainage Records (published via CSDI; the same records shown on LandsD GeoInfo Map). It is for location reference only, excludes sewage and combined drains, carries no pipe size, gradient or flow calculation, and does not change the pluvial susceptibility results.",
+      "[Stormwater Pipes & Manholes Layer (CSDI v3)] Overlays official DSD stormwater pipes, multiple pipes, box culverts/tunnels (125,712 segments) and manholes (78,525 nodes with official SMH ID, Cover Level CL, and Invert Level IL). Click any conduit or manhole to inspect official ID, dimensions, CL/IL elevations, gradient, Manning full-bore capacity, tide-locking status, or launch a full-catchment Rattle ICM 1D/2D simulation.",
       "[Vertical Datum & Today's Tide] All elevations and projected sea levels use Hong Kong Principal Datum (mPD). HKO open-data astronomical tides (originally Chart Datum mCD) are converted via mPD = mCD − 0.146 and show predicted astronomical tide only (excluding real-time storm surge)."
     ],
     themeDark: "Dark 3D",

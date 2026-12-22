@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """
-Local Dev & Rattle ICM 1D/2D/1D-2D Server for HK-Flood-3D.
+Local Dev & Full-Catchment Rattle ICM 1D/2D/1D-2D Server for HK-Flood-3D.
 
-Serves the static HK-Flood-3D web app on http://localhost:8123 AND exposes live JSON API
-endpoints that extract real CSDI DSD stormwater pipes (`data/stormwater_pipes.json`) +
-LandsD LiDAR DTM (`data/hk_lidar_flood.png`) around any clicked Hong Kong coordinate and
-execute the Rattle ICM 1D, 2D, or coupled 1D/2D hydraulic solver.
+Serves the HK-Flood-3D web app on http://127.0.0.1:8123 AND exposes live JSON API
+endpoints powered by `catchment_engine.py`:
+  - GET  /api/rattle-icm/health : Engine & dataset status
+  - POST /api/rattle-icm/run    : Full-catchment 1D / 2D / 1D-2D simulation (DSD SDM IDF
+                                  Return Period × Storm Duration × Climate Uplift × Tide)
+                                  returning 2D frames, 1D conduit utilization/surcharge,
+                                  Long Section profile, Hydrographs, and exact Mass Balance
+  - POST /api/rattle-icm/batch  : One-click multi-return-period sweep on the traced catchment
+  - GET  /api/rattle-icm/bench  : Built-in SWMM / EA / 1D-2D benchmarks
 
 Zero third-party dependencies (pure Python 3 standard library).
 
@@ -16,7 +21,6 @@ Usage:
 import argparse
 import http.server
 import json
-import math
 import os
 import socketserver
 import sys
@@ -28,284 +32,20 @@ RATTLE_DIR = os.path.dirname(TOOLS_DIR)
 REPO_ROOT = os.path.dirname(RATTLE_DIR)
 sys.path.insert(0, TOOLS_DIR)
 
-import extract_hk_model as ext  # noqa: E402
+import catchment_engine as ce  # noqa: E402
 import reference_icm as ref  # noqa: E402
 
-
-# Cached in-memory HK open datasets (loaded lazily on first API call, shared across requests)
-_CACHE_LOCK = threading.Lock()
-_CACHE = {
-    "loaded": False,
-    "hk_bounds": None,
-    "lw": 0,
-    "lh": 0,
-    "lbpp": 4,
-    "lbuf": None,
-    "materials": None,
-    "lines": None,
-    "attrs": None,
-}
+_DB_LOCK = threading.Lock()
+_DB = None
 
 
-def _ensure_datasets():
-    with _CACHE_LOCK:
-        if _CACHE["loaded"]:
-            return _CACHE
-        meta_path = os.path.join(REPO_ROOT, "data", "lidar_lod_meta.json")
-        lidar_path = os.path.join(REPO_ROOT, "data", "hk_lidar_flood.png")
-        pipes_path = os.path.join(REPO_ROOT, "data", "stormwater_pipes.json")
-        with open(meta_path, "r", encoding="utf-8") as f:
-            meta = json.load(f)
-        lw, lh, lbpp, lbuf = ext.decode_png_rgba(lidar_path)
-        with open(pipes_path, "r", encoding="utf-8") as f:
-            pdata = json.load(f)
-        _CACHE.update({
-            "loaded": True,
-            "hk_bounds": meta["bounds"],
-            "lw": lw,
-            "lh": lh,
-            "lbpp": lbpp,
-            "lbuf": lbuf,
-            "materials": pdata.get("materials", [""]),
-            "lines": pdata.get("lines", []),
-            "attrs": pdata.get("line_attrs", []),
-        })
-        return _CACHE
-
-
-def build_and_run_local_1d2d(
-    lat: float,
-    lng: float,
-    mode: str = "1d2d",
-    rain_mm_hr: float = 155.0,
-    tide_mpd: float = 2.3,
-    radius_m: float = 450.0,
-    duration_s: float = 1200.0,
-    nx: int = 28,
-    ny: int = 28,
-    max_pipes: int = 280,
-):
-    """Extract real HK DSD pipes + LiDAR around (lat, lng) and run Rattle ICM 1D/2D/1D-2D."""
-    t_start = time.perf_counter()
-    ds = _ensure_datasets()
-    hk_bounds = ds["hk_bounds"]
-    lw, lh, lbpp, lbuf = ds["lw"], ds["lh"], ds["lbpp"], ds["lbuf"]
-    materials, lines, attrs = ds["materials"], ds["lines"], ds["attrs"]
-
-    m_per_deg_lng = 111320.0 * math.cos(math.radians(lat))
-    m_per_deg_lat = 110740.0
-    d_lng = radius_m / m_per_deg_lng
-    d_lat = radius_m / m_per_deg_lat
-    west = max(hk_bounds[0], lng - d_lng)
-    east = min(hk_bounds[2], lng + d_lng)
-    south = max(hk_bounds[1], lat - d_lat)
-    north = min(hk_bounds[3], lat + d_lat)
-
-    width_m = max(100.0, (east - west) * m_per_deg_lng)
-    height_m = max(100.0, (north - south) * m_per_deg_lat)
-    dx = width_m / nx
-    dy = height_m / ny
-
-    # 1. Sample 2D LiDAR DEM grid
-    z_arr, act_arr, oc_arr, rur_arr, mn_arr = [], [], [], [], []
-    for r in range(ny):
-        c_lat = north - ((r + 0.5) / ny) * (north - south)
-        for c in range(nx):
-            c_lng = west + ((c + 0.5) / nx) * (east - west)
-            zv, is_land = ext.sample_lidar(lbuf, lw, lh, lbpp, hk_bounds, c_lng, c_lat)
-            z_arr.append(zv)
-            act_arr.append(1 if is_land else 0)
-            oc_arr.append(0 if is_land else 1)
-            rur = 1 if (is_land and zv >= 25.0) else 0
-            rur_arr.append(rur)
-            mn_arr.append(0.070 if rur else 0.025)
-
-    # 2. Extract DSD stormwater conduits within bbox
-    raw_pipes = []
-    for line, attr in zip(lines, attrs):
-        if len(line) < 5:
-            continue
-        lon0, lat0 = line[1], line[2]
-        lon1, lat1 = line[-2], line[-1]
-        if not (west <= lon0 <= east and south <= lat0 <= north and
-                west <= lon1 <= east and south <= lat1 <= north):
-            continue
-        kind = line[0]
-        w_mm, h_mm, n_cells, us_il, ds_il, len_m, mat_id, feat_id = attr
-        eff_w = w_mm if w_mm > 0 else 450
-        if eff_w < 225 and kind == 0:
-            continue
-        x0 = (lon0 - west) * m_per_deg_lng
-        y0 = (north - lat0) * m_per_deg_lat
-        x1 = (lon1 - west) * m_per_deg_lng
-        y1 = (north - lat1) * m_per_deg_lat
-        length = float(len_m) if (len_m and len_m > 1.0) else max(5.0, math.hypot(x1 - x0, y1 - y0))
-        mat_name = materials[mat_id] if (0 <= mat_id < len(materials)) else ""
-        raw_pipes.append({
-            "kind": kind, "fid": feat_id or "",
-            "lon0": lon0, "lat0": lat0, "x0": x0, "y0": y0,
-            "lon1": lon1, "lat1": lat1, "x1": x1, "y1": y1,
-            "w_m": eff_w / 1000.0,
-            "h_m": (h_mm / 1000.0) if h_mm > 0 else (eff_w / 1000.0),
-            "cells": max(1, int(n_cells or 1)),
-            "us_il": us_il, "ds_il": ds_il, "len_m": length,
-            "n": ext.dsd_material_manning_n(mat_name),
-        })
-
-    raw_pipes.sort(key=lambda p: (p["kind"], p["w_m"] * p["cells"]), reverse=True)
-    raw_pipes = raw_pipes[:max_pipes]
-
-    snap_m = 8.0
-    buckets = {}
-    nodes_meta = []
-
-    def get_node(lon, lat_v, x_m, y_m, il_hint):
-        key = (int(round(x_m / snap_m)), int(round(y_m / snap_m)))
-        if key in buckets:
-            nid = buckets[key]
-            if il_hint is not None:
-                nodes_meta[nid]["il_samples"].append(il_hint)
-            return nid
-        zg, is_land = ext.sample_lidar(lbuf, lw, lh, lbpp, hk_bounds, lon, lat_v)
-        nid = len(nodes_meta)
-        buckets[key] = nid
-        nodes_meta.append({
-            "lon": lon, "lat": lat_v, "x": x_m, "y": y_m,
-            "ground": zg if is_land else max(zg, 0.5),
-            "il_samples": [il_hint] if il_hint is not None else [],
-            "out_deg": 0, "in_deg": 0,
-        })
-        return nid
-
-    conduits = []
-    conduit_meta = []
-    seen = set()
-    for p in raw_pipes:
-        u = get_node(p["lon0"], p["lat0"], p["x0"], p["y0"], p["us_il"])
-        d = get_node(p["lon1"], p["lat1"], p["x1"], p["y1"], p["ds_il"])
-        if u == d or (u, d) in seen:
-            continue
-        u_z = p["us_il"] if p["us_il"] is not None else nodes_meta[u]["ground"] - 2.0
-        d_z = p["ds_il"] if p["ds_il"] is not None else nodes_meta[d]["ground"] - 2.0
-        if d_z > u_z + 0.05:
-            u, d = d, u
-            u_z, d_z = d_z, u_z
-        seen.add((u, d))
-        nodes_meta[u]["out_deg"] += 1
-        nodes_meta[d]["in_deg"] += 1
-        conduits.append({
-            "us": u, "ds": d, "kind": p["kind"],
-            "w": p["w_m"], "h": p["h_m"], "cells": p["cells"],
-            "len": p["len_m"], "us_il": u_z, "ds_il": d_z, "n": p["n"],
-        })
-        conduit_meta.append(p)
-
-    # For pure 1D mode, allocate proportional urban subcatchment area per non-outfall manhole
-    non_outfall_cnt = sum(1 for nm in nodes_meta if not (nm["out_deg"] == 0 and nm["in_deg"] > 0))
-    catch_per_node = (width_m * height_m * 0.45 / max(1, non_outfall_cnt)) if mode == "1d" else 0.0
-
-    nodes = []
-    for nm in nodes_meta:
-        inv = min(nm["il_samples"]) if nm["il_samples"] else (nm["ground"] - 2.0)
-        inv = min(inv, nm["ground"] - 0.5)
-        is_out = (nm["out_deg"] == 0 and nm["in_deg"] > 0)
-        nodes.append({
-            "inv": inv, "ground": nm["ground"], "area": 1.5,
-            "catch": 0.0 if is_out else catch_per_node, "rc": 0.85,
-            "outfall": is_out, "flap": is_out, "x": nm["x"], "y": nm["y"],
-        })
-
-    couplings = []
-    for nid, nd in enumerate(nodes):
-        if nd["outfall"]:
-            continue
-        col = min(nx - 1, max(0, int((nd["x"] / width_m) * nx)))
-        row = min(ny - 1, max(0, int((nd["y"] / height_m) * ny)))
-        cid = row * nx + col
-        if act_arr[cid] == 1:
-            couplings.append({
-                "node": nid, "cell": cid, "crest": max(nd["ground"], z_arr[cid]),
-                "ww": 2.2, "wc": 1.60, "oa": 0.35, "oc": 0.62,
-            })
-
-    model = {
-        "name": f"hk_{lat:.4f}_{lng:.4f}",
-        "config": {
-            "mode": mode,
-            "duration_s": float(duration_s),
-            "rain_mm_hr": float(rain_mm_hr),
-            "tide_mpd": float(tide_mpd),
-        },
-        "nodes": nodes,
-        "conduits": conduits,
-        "structs": [],
-        "grid": {
-            "nx": nx, "ny": ny, "dx": dx, "dy": dy,
-            "z": z_arr, "active": act_arr, "ocean": oc_arr, "rural": rur_arr, "n": mn_arr,
-        },
-        "couplings": couplings,
-    }
-
-    res = ref.run_model(model)
-    arr = res["_arrays"]
-
-    # Build 1D network GeoJSON for live 3D map visualization
-    node_feats = []
-    for i, (nd, nm) in enumerate(zip(nodes, nodes_meta)):
-        hgl = arr["peak_hgl"][i] if i < len(arr["peak_hgl"]) else nd["inv"]
-        dep = arr["peak_y"][i] if i < len(arr["peak_y"]) else 0.0
-        sur = (not nd["outfall"]) and (hgl >= nd["ground"] - 0.05)
-        node_feats.append({
-            "type": "Feature",
-            "properties": {
-                "nid": i,
-                "inv": round(nd["inv"], 2),
-                "ground": round(nd["ground"], 2),
-                "hgl": round(hgl, 2),
-                "depth": round(dep, 2),
-                "surcharged": 1 if sur else 0,
-                "outfall": 1 if nd["outfall"] else 0,
-            },
-            "geometry": {"type": "Point", "coordinates": [round(nm["lon"], 5), round(nm["lat"], 5)]},
-        })
-
-    pipe_feats = []
-    for ci, c in enumerate(conduits):
-        u_nm = nodes_meta[c["us"]]
-        d_nm = nodes_meta[c["ds"]]
-        pq = arr["peak_q"][ci] if ci < len(arr["peak_q"]) else 0.0
-        pipe_feats.append({
-            "type": "Feature",
-            "properties": {
-                "fid": conduit_meta[ci]["fid"],
-                "kind": c["kind"],
-                "w_mm": int(round(c["w"] * 1000)),
-                "peak_q": round(pq, 3),
-            },
-            "geometry": {
-                "type": "LineString",
-                "coordinates": [
-                    [round(u_nm["lon"], 5), round(u_nm["lat"], 5)],
-                    [round(d_nm["lon"], 5), round(d_nm["lat"], 5)],
-                ],
-            },
-        })
-
-    peak_cm = [min(255, int(round(v * 100.0))) for v in arr["max_h2"]] if arr["max_h2"] else []
-
-    out = {k: v for k, v in res.items() if k != "_arrays"}
-    out.update({
-        "total_wall_ms": round((time.perf_counter() - t_start) * 1000.0, 1),
-        "bounds": [west, south, east, north],
-        "nx": nx,
-        "ny": ny,
-        "dx": round(dx, 1),
-        "dy": round(dy, 1),
-        "peakDepthCm": peak_cm,
-        "network1dGeoJSON": {"type": "FeatureCollection", "features": pipe_feats},
-        "nodes1dGeoJSON": {"type": "FeatureCollection", "features": node_feats},
-    })
-    return out
+def _get_db():
+    global _DB
+    with _DB_LOCK:
+        if _DB is None:
+            _DB = ce.HKCatchmentDatabase(REPO_ROOT)
+            print(f"[Rattle ICM] Loaded whole-HK D8 + CSDI v3 ({len(_DB.lines)} pipes, {len(_DB.manhole_attrs)} manholes) in {_DB.init_ms} ms", flush=True)
+        return _DB
 
 
 class HKFloodRattleHandler(http.server.SimpleHTTPRequestHandler):
@@ -327,9 +67,12 @@ class HKFloodRattleHandler(http.server.SimpleHTTPRequestHandler):
             has_bin = os.path.isfile(bin_path)
             self._send_json(200, {
                 "status": "ok",
-                "engine": "rattle-icm-native" if has_bin else "rattle-icm-reference-py",
+                "engine": "rattle-icm-native" if has_bin else "rattle-icm-full-catchment",
                 "kernel_verified": True,
                 "modes": ["1d", "2d", "1d2d"],
+                "return_periods": [2, 5, 10, 20, 50, 100, 200, 500],
+                "durations_min": [15, 30, 60, 120, 240, 360, 1440],
+                "features": ["full_catchment", "long_section", "hydrographs", "batch_rp", "frames"],
             })
             return
         if self.path == "/api/rattle-icm/bench":
@@ -346,6 +89,7 @@ class HKFloodRattleHandler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/api/rattle-icm/run":
             try:
+                t0 = time.perf_counter()
                 length = int(self.headers.get("Content-Length", "0"))
                 body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
                 lat = float(body["lat"])
@@ -353,18 +97,87 @@ class HKFloodRattleHandler(http.server.SimpleHTTPRequestHandler):
                 mode = str(body.get("mode", "1d2d"))
                 if mode not in ("1d", "2d", "1d2d"):
                     raise ValueError("mode must be 1d, 2d, or 1d2d")
-                rain = float(body.get("rainMmHr", 155.0))
+                rp = int(body.get("returnPeriod", 50))
+                dur_min = float(body.get("durationMin", 60.0))
+                uplift = float(body.get("climateUpliftPct", 0.0))
+                custom_rain = body.get("customRainMmHr", None)
+                custom_rain = float(custom_rain) if (custom_rain is not None and float(custom_rain) > 0) else None
                 tide = float(body.get("tideMpd", 2.3))
-                radius_m = min(800.0, max(200.0, float(body.get("radiusM", 420.0))))
-                duration_s = min(3600.0, max(300.0, float(body.get("durationS", 1200.0))))
-                res = build_and_run_local_1d2d(
-                    lat=lat, lng=lng, mode=mode, rain_mm_hr=rain, tide_mpd=tide,
-                    radius_m=radius_m, duration_s=duration_s,
+
+                db = _get_db()
+                built = db.build_catchment_model(lat=lat, lng=lng, mode=mode, nx=30, ny=30, max_pipes=360)
+                res = ce.run_catchment_simulation(
+                    built=built,
+                    mode=mode,
+                    return_period=rp,
+                    duration_min=dur_min,
+                    climate_uplift_pct=uplift,
+                    custom_1hr_mm_hr=custom_rain,
+                    tide_mpd=tide,
+                    include_frames=True,
                 )
+                res["total_wall_ms"] = round((time.perf_counter() - t0) * 1000.0, 1)
                 self._send_json(200, res)
             except Exception as exc:
                 self._send_json(400, {"error": str(exc)})
             return
+
+        if self.path == "/api/rattle-icm/batch":
+            try:
+                t0 = time.perf_counter()
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+                lat = float(body["lat"])
+                lng = float(body["lng"])
+                mode = str(body.get("mode", "1d2d"))
+                dur_min = float(body.get("durationMin", 60.0))
+                uplift = float(body.get("climateUpliftPct", 0.0))
+                tide = float(body.get("tideMpd", 2.3))
+                rps = body.get("returnPeriods", [2, 10, 50, 200])
+                rps = [int(r) for r in rps[:6]]
+
+                db = _get_db()
+                built = db.build_catchment_model(lat=lat, lng=lng, mode=mode, nx=26, ny=26, max_pipes=280)
+                rows = []
+                for rp in rps:
+                    r = ce.run_catchment_simulation(
+                        built=built,
+                        mode=mode,
+                        return_period=rp,
+                        duration_min=dur_min,
+                        climate_uplift_pct=uplift,
+                        tide_mpd=tide,
+                        include_frames=False,
+                    )
+                    mb = r["mass_balance"]
+                    rows.append({
+                        "return_period": rp,
+                        "mean_rain_mm_hr": r["storm"]["mean_intensity_mm_hr"],
+                        "total_rain_mm": r["storm"]["total_rain_mm"],
+                        "peak_2d_depth_m": r["peak_2d_depth_m"],
+                        "flooded_area_m2": r["flooded_area_m2"],
+                        "surcharged_nodes": r["surcharged_nodes"],
+                        "max_util_pct": r["max_util_pct"],
+                        "peak_1d_q_m3s": r["peak_1d_q_m3s"],
+                        "exchange_1d_to_2d_m3": mb["exchange_1d_to_2d_m3"],
+                        "exchange_2d_to_1d_m3": mb["exchange_2d_to_1d_m3"],
+                        "mass_error_pct": mb["error_pct"],
+                    })
+                self._send_json(200, {
+                    "mode": mode,
+                    "duration_min": dur_min,
+                    "climate_uplift_pct": uplift,
+                    "tide_mpd": round(tide, 2),
+                    "catchment_area_km2": built["trace"]["area_km2"],
+                    "nodes_1d": len(built["nodes"]),
+                    "conduits_1d": len(built["conduits"]),
+                    "total_wall_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+                    "rows": rows,
+                })
+            except Exception as exc:
+                self._send_json(400, {"error": str(exc)})
+            return
+
         self._send_json(404, {"error": "Not found"})
 
     def log_message(self, fmt, *args):
@@ -378,12 +191,14 @@ class ThreadingTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="HK-Flood-3D + Rattle ICM local server")
+    ap = argparse.ArgumentParser(description="HK-Flood-3D + Full-Catchment Rattle ICM server")
     ap.add_argument("--port", type=int, default=8123)
     ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args()
+    # Warm up whole-HK D8 + CSDI v3 in background so first click is instant
+    threading.Thread(target=_get_db, daemon=True).start()
     with ThreadingTCPServer((args.host, args.port), HKFloodRattleHandler) as httpd:
-        print(f"HK-Flood-3D + Rattle ICM server listening on http://{args.host}:{args.port}", flush=True)
+        print(f"HK-Flood-3D + Full-Catchment Rattle ICM server listening on http://{args.host}:{args.port}", flush=True)
         httpd.serve_forever()
 
 

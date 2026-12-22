@@ -3168,3 +3168,112 @@ body.theme-light .rattle-badge {
   font-size: 10.5px;
   word-break: break-all;
 }
+.rattle-sub-lbl {
+  margin-top: 7px;
+  margin-bottom: 3px;
+  font-size: 10.2px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.rattle-rp-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.rattle-dur-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+.rattle-dur-grid .clim-chip,
+.rattle-rp-grid .clim-chip {
+  padding: 4px 2px;
+  font-size: 10.2px;
+}
+.rattle-catch-banner {
+  margin-top: 8px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  color: #6ee7b7;
+  font-size: 10.4px;
+  font-weight: 600;
+}
+body.theme-light .rattle-catch-banner {
+  color: #065f46;
+}
+.rattle-theme-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  flex-wrap: wrap;
+}
+.rattle-theme-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  min-width: 46px;
+}
+.rattle-theme-bar .clim-chip {
+  padding: 3px 6px;
+  font-size: 10px;
+}
+.rattle-chart-box {
+  margin-top: 8px;
+  padding: 6px 7px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+body.theme-light .rattle-chart-box {
+  background: rgba(241, 245, 249, 0.9);
+}
+.rattle-chart-title {
+  font-size: 10.3px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+.rattle-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.rattle-chart-legend {
+  margin-top: 3px;
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+.rattle-batch-wrap {
+  margin-top: 8px;
+  padding: 6px 7px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  overflow-x: auto;
+}
+body.theme-light .rattle-batch-wrap {
+  background: rgba(241, 245, 249, 0.92);
+}
+.rattle-batch-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.2px;
+  font-variant-numeric: tabular-nums;
+}
+.rattle-batch-tbl th,
+.rattle-batch-tbl td {
+  padding: 3px 4px;
+  text-align: right;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+.rattle-batch-tbl th:first-child,
+.rattle-batch-tbl td:first-child {
+  text-align: left;
+}
+.rattle-batch-tbl th {
+  color: var(--text-secondary);
+  font-weight: 700;
+}

@@ -11,15 +11,16 @@ Source layers (OGC WFS, GeoJSON, EPSG:4326):
 
 Sewage and combined layers are deliberately NOT included.
 
-Output: data/stormwater_pipes.json (v2), a compact array format:
-  {"version": 2,
-   "lines":      [[kind, lon, lat, lon, lat, ...], ...],   kind 0=pipe, 1=multiple pipes, 2=box culvert
-   "line_attrs": [[w_mm, h_mm, cells, us_il, ds_il, len_m, mat_id, feat_id], ...],
-   "materials":  ["", "Concrete", "PVC", ...],
-   "manholes":   [lon, lat, lon, lat, ...]}
+Output: data/stormwater_pipes.json (v3), a compact array format:
+  {"version": 3,
+   "lines":         [[kind, lon, lat, lon, lat, ...], ...],   kind 0=pipe, 1=multiple pipes, 2=box culvert
+   "line_attrs":    [[w_mm, h_mm, cells, us_il, ds_il, len_m, mat_id, feat_id], ...],
+   "materials":     ["", "Concrete", "PVC", ...],
+   "manholes":      [lon, lat, lon, lat, ...],
+   "manhole_attrs": [[cl, il, mat_id, feat_id], ...]}
 Coordinates are rounded to 5 decimals (~1 m), keeping the file compact while
-enabling click-to-inspect official CSDI pipe size, invert, Manning full-bore
-capacity (m3/s) and live tide-locking status.
+enabling click-to-inspect official CSDI pipe & manhole IDs, cover/invert levels (mPD),
+Manning full-bore capacity (m3/s), live tide-locking status, and Rattle ICM 1D/2D runs.
 
 Usage: python3 scripts/build_stormwater_pipes.py
 """
@@ -158,13 +159,35 @@ def main():
     mh = fetch_all(*MANHOLE)
     counts[MANHOLE[1]] = len(mh)
     manholes = []
+    manhole_attrs = []
+    mh_stats = {"with_cl": 0, "with_il": 0, "with_fid": 0}
     for f in mh:
         g = f.get("geometry")
         if g and g["type"] == "Point":
+            p = f.get("properties") or {}
+            cl = _parse_il(p.get("CL"))
+            il = _parse_il(p.get("IL"))
+            mat_raw = (p.get("MATERIAL") or "").strip()
+            if mat_raw.lower() in ("unspecified", "unknown", "n/a", "nil"):
+                mat_raw = ""
+            if mat_raw not in mat_index:
+                mat_index[mat_raw] = len(materials)
+                materials.append(mat_raw)
+            mat_id = mat_index[mat_raw]
+            feat_id = (p.get("FEAT_NUM") or "").strip()
             manholes.extend([round(g["coordinates"][0], PREC), round(g["coordinates"][1], PREC)])
+            manhole_attrs.append([cl, il, mat_id, feat_id])
+            if cl is not None:
+                mh_stats["with_cl"] += 1
+            if il is not None:
+                mh_stats["with_il"] += 1
+            if feat_id:
+                mh_stats["with_fid"] += 1
+
+    assert len(manholes) // 2 == len(manhole_attrs)
 
     out = {
-        "version": 2,
+        "version": 3,
         "source": "Drainage Services Department - Drainage Records (CSDI Portal), stormwater layers only",
         "source_url": "https://data.gov.hk/en-data/dataset/hk-dsd-dsd_psi_1-drainage-record",
         "retrieved": datetime.date.today().isoformat(),
@@ -172,12 +195,15 @@ def main():
         "precision_decimals": PREC,
         "line_kinds": {"0": "Pipe (Stormwater)", "1": "Multiple Pipes (Stormwater)", "2": "Box Culvert / Tunnel Path (Stormwater)"},
         "attr_schema": ["w_mm", "h_mm", "cells", "us_il", "ds_il", "len_m", "mat_id", "feat_id"],
+        "manhole_attr_schema": ["cl", "il", "mat_id", "feat_id"],
         "materials": materials,
         "feature_counts": counts,
         "attr_stats": attr_stats,
+        "manhole_attr_stats": mh_stats,
         "lines": lines,
         "line_attrs": line_attrs,
         "manholes": manholes,
+        "manhole_attrs": manhole_attrs,
     }
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(out, fh, separators=(",", ":"))

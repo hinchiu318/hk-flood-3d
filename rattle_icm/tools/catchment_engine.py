@@ -176,7 +176,360 @@ class HKCatchmentDatabase:
         # Build whole-HK 70m D8 watershed graph (2x downsampled from 1800x1300 LOD1 -> 900x650)
         # Fast (<0.8s init), smooth, and traces full Hong Kong watersheds accurately!
         self._build_d8(stride_factor=2)
+        # Build whole-HK directed 1D stormwater network graph for instant <25ms upstream/downstream tracing
+        self._build_hk_pipe_graph()
         self.init_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+
+    def _build_hk_pipe_graph(self):
+        """Builds a territory-wide directed 1D stormwater pipe adjacency graph (~125k conduits)."""
+        snap_deg = 0.00009  # ~9.5 m snapping tolerance
+        node_map = {}  # (ix, iy) -> g_nid
+        g_nodes = []   # {lon, lat, mh_id, cl, il, z_g}
+        g_out = []     # list of list of (pipe_idx, ds_gnid)
+        g_in = []      # list of list of (pipe_idx, us_gnid)
+        fid_to_idx = {}
+
+        # Index official v3 manholes onto the same snap grid
+        mh_snap = {}
+        has_mh_attrs = len(self.manhole_attrs) == (len(self.manholes) // 2)
+        n_mh = len(self.manholes) // 2
+        for mi in range(n_mh):
+            lon = self.manholes[mi * 2]
+            lat = self.manholes[mi * 2 + 1]
+            key = (int(round(lon / snap_deg)), int(round(lat / snap_deg)))
+            if key not in mh_snap:
+                if has_mh_attrs:
+                    a = self.manhole_attrs[mi]
+                    mh_snap[key] = (a[3] or f"SMH-{mi + 1:05d}", a[0], a[1], lon, lat)
+                else:
+                    mh_snap[key] = (f"SMH-{mi + 1:05d}", None, None, lon, lat)
+
+        def get_gnid(lon, lat):
+            key = (int(round(lon / snap_deg)), int(round(lat / snap_deg)))
+            nid = node_map.get(key)
+            if nid is not None:
+                return nid
+            nid = len(g_nodes)
+            node_map[key] = nid
+            om = mh_snap.get(key)
+            zg, _ = ext.sample_lidar(self.lbuf, self.lw, self.lh, self.lbpp, self.hk_bounds, lon, lat)
+            if om:
+                g_nodes.append({"lon": om[3], "lat": om[4], "mh_id": om[0], "cl": om[1], "il": om[2], "z_g": zg})
+            else:
+                g_nodes.append({"lon": lon, "lat": lat, "mh_id": f"N-{nid + 1:05d}", "cl": None, "il": None, "z_g": zg})
+            g_out.append([])
+            g_in.append([])
+            return nid
+
+        pipe_ends = [None] * len(self.lines)
+        for idx, line in enumerate(self.lines):
+            if len(line) < 5:
+                continue
+            attr = self.line_attrs[idx]
+            fid = attr[7] if len(attr) > 7 else ""
+            if fid:
+                fid_to_idx[fid] = idx
+            lon0, lat0 = line[1], line[2]
+            lon1, lat1 = line[-2], line[-1]
+            u = get_gnid(lon0, lat0)
+            d = get_gnid(lon1, lat1)
+            if u == d:
+                continue
+            us_il, ds_il = attr[3], attr[4]
+            # Orient downhill using official inverts when available, else LiDAR elevation
+            zu = us_il if us_il is not None else g_nodes[u]["z_g"]
+            zd = ds_il if ds_il is not None else g_nodes[d]["z_g"]
+            if zd > zu + 0.05:
+                u, d = d, u
+            pipe_ends[idx] = (u, d)
+            g_out[u].append((idx, d))
+            g_in[d].append((idx, u))
+
+        self.pipe_graph = {
+            "nodes": g_nodes,
+            "out": g_out,
+            "in": g_in,
+            "pipe_ends": pipe_ends,
+            "fid_to_idx": fid_to_idx,
+            "snap_deg": snap_deg,
+            "node_map": node_map,
+        }
+
+    def trace_icm_selection(
+        self,
+        lat: float,
+        lng: float,
+        fid: str = "",
+        direction: str = "both",
+        return_period: int = 50,
+        duration_min: float = 60.0,
+        climate_uplift_pct: float = 0.0,
+        tide_mpd: float = 2.3,
+    ):
+        """
+        Instant (<50ms) InfoWorks ICM-style topological trace from any clicked pipe or manhole:
+          - Traces Upstream Connected DSD Pipe Tree (all upstream branches)
+          - Traces Downstream Trunk Path to Outfall
+          - Traces Upstream LiDAR D8 Surface Catchment Polygon
+          - Computes instant Catchment Runoff vs Selected Pipe Capacity bottleneck check,
+            pre-simulation 1D Longitudinal Section, and Catchment Flood Risk Summary.
+        """
+        t0 = time.perf_counter()
+        pg = self.pipe_graph
+        g_nodes, g_out, g_in, pipe_ends = pg["nodes"], pg["out"], pg["in"], pg["pipe_ends"]
+
+        # 1. Resolve clicked pipe or nearest graph node
+        seed_pipe_idx = pg["fid_to_idx"].get(fid) if fid else None
+        seed_u = seed_d = None
+        if seed_pipe_idx is not None and pipe_ends[seed_pipe_idx] is not None:
+            seed_u, seed_d = pipe_ends[seed_pipe_idx]
+        else:
+            # Find nearest pipe within ~35m in spatial buckets
+            bx, by = int(math.floor(lng / self.grid_step)), int(math.floor(lat / self.grid_step))
+            best_d2 = 1e18
+            best_pi = None
+            for dx_b in (-1, 0, 1):
+                for dy_b in (-1, 0, 1):
+                    for li in self.pipe_buckets.get((bx + dx_b, by + dy_b), ()):
+                        if pipe_ends[li] is None:
+                            continue
+                        line = self.lines[li]
+                        mx = 0.5 * (line[1] + line[-2])
+                        my = 0.5 * (line[2] + line[-1])
+                        d2 = (mx - lng) ** 2 + (my - lat) ** 2
+                        if d2 < best_d2:
+                            best_d2 = d2
+                            best_pi = li
+            if best_pi is not None and best_d2 < (0.0005 ** 2):
+                seed_pipe_idx = best_pi
+                seed_u, seed_d = pipe_ends[best_pi]
+
+        # 2. Trace Upstream Pipe Tree (BFS along g_in)
+        up_pipes = []
+        up_nodes = set()
+        if seed_u is not None and direction in ("upstream", "both", "catchment"):
+            q = deque([seed_u])
+            up_nodes.add(seed_u)
+            seen_p = set()
+            if seed_pipe_idx is not None:
+                up_pipes.append(seed_pipe_idx)
+                seen_p.add(seed_pipe_idx)
+            while q and len(up_pipes) < 600:
+                cur = q.popleft()
+                for pi, u_nb in g_in[cur]:
+                    if pi not in seen_p:
+                        seen_p.add(pi)
+                        up_pipes.append(pi)
+                    if u_nb not in up_nodes:
+                        up_nodes.add(u_nb)
+                        q.append(u_nb)
+
+        # 3. Trace Downstream Trunk Path to Outfall (greedy largest-pipe downhill walk along g_out)
+        dn_pipes = []
+        dn_nodes = []
+        if seed_d is not None and direction in ("downstream", "both", "catchment"):
+            if seed_u is not None:
+                dn_nodes.append(seed_u)
+            if seed_pipe_idx is not None:
+                dn_pipes.append(seed_pipe_idx)
+            dn_nodes.append(seed_d)
+            seen_dn = {seed_u, seed_d}
+            cur = seed_d
+            for _ in range(120):
+                cands = [(self.line_attrs[pi][0] or 300, pi, d_nb) for pi, d_nb in g_out[cur] if d_nb not in seen_dn]
+                if not cands:
+                    break
+                cands.sort(reverse=True)
+                _, best_pi, best_dn = cands[0]
+                dn_pipes.append(best_pi)
+                dn_nodes.append(best_dn)
+                seen_dn.add(best_dn)
+                cur = best_dn
+
+        # 4. Trace Upstream Surface Catchment (D8 watershed)
+        catch_lat = g_nodes[seed_u]["lat"] if seed_u is not None else lat
+        catch_lng = g_nodes[seed_u]["lon"] if seed_u is not None else lng
+        try:
+            trace = self.trace_full_catchment(catch_lat, catch_lng)
+        except Exception:
+            trace = {
+                "bounds": (lng - 0.004, lat - 0.004, lng + 0.004, lat + 0.004),
+                "area_km2": 0.0, "area_ha": 0.0, "outfall": [lng, lat],
+                "catchmentGeoJSON": {"type": "FeatureCollection", "features": []},
+                "flowPathCoords": [],
+            }
+
+        # Analyze terrain inside traced catchment (urban/rural split, mean slope, low-lying area < tide)
+        d8 = self.d8
+        bw, bs, be, bn = trace["bounds"]
+        west, south, east, north = self.hk_bounds
+        w, h = d8["w"], d8["h"]
+        x0 = max(0, int(((bw - west) / (east - west)) * (w - 1)))
+        x1 = min(w - 1, int(math.ceil(((be - west) / (east - west)) * (w - 1))))
+        y0 = max(0, int(((north - bn) / (north - south)) * (h - 1)))
+        y1 = min(h - 1, int(math.ceil(((north - bs) / (north - south)) * (h - 1))))
+        land_cnt = rural_cnt = low_tide_cnt = flat_pond_cnt = 0
+        z_min_c, z_max_c = 999.0, -999.0
+        for yy in range(y0, y1 + 1):
+            ro = yy * w
+            for xx in range(x0, x1 + 1):
+                ii = ro + xx
+                if not d8["valid"][ii]:
+                    continue
+                ev = d8["elev"][ii]
+                land_cnt += 1
+                if ev < z_min_c: z_min_c = ev
+                if ev > z_max_c: z_max_c = ev
+                if ev >= 25.0: rural_cnt += 1
+                if ev <= tide_mpd + 0.5: low_tide_cnt += 1
+                if ev < 12.0: flat_pond_cnt += 1
+        urban_pct = round(((land_cnt - rural_cnt) / max(1, land_cnt)) * 100.0, 1)
+        area_ha = max(0.2, trace["area_ha"])
+        mean_slope = max(0.005, (max(0.0, z_max_c - z_min_c)) / max(150.0, math.sqrt(area_ha * 1e4)))
+        tc_min = max(5.0, min(90.0, (0.14465 * max(80.0, math.sqrt(area_ha * 1e4))) /
+                               ((mean_slope * 100.0) ** 0.2 * (area_ha * 1e4) ** 0.1)))
+
+        # DSD SDM Design Runoff (Rational Method screening: Q = C * i * A / 360)
+        eff_dur = max(tc_min, float(duration_min))
+        i_design = sdm_idf_intensity_mm_hr(return_period, eff_dur, climate_uplift_pct)
+        runoff_c = 0.85 * (urban_pct / 100.0) + 0.45 * (1.0 - urban_pct / 100.0)
+        q_catchment_m3s = (runoff_c * i_design * area_ha) / 360.0
+
+        # Compute selected pipe Manning full-bore capacity & upstream network metrics
+        def pipe_q_full(li):
+            attr = self.line_attrs[li]
+            kind = self.lines[li][0]
+            w_m = max(0.15, (attr[0] or 450) / 1000.0)
+            h_m = (attr[1] / 1000.0) if (attr[1] and attr[1] > 0) else w_m
+            cells = max(1, int(attr[2] or 1))
+            us_il, ds_il, len_m = attr[3], attr[4], max(1.0, float(attr[5] or 20.0))
+            slope = ((us_il - ds_il) / len_m) if (us_il is not None and ds_il is not None and us_il > ds_il) else 0.005
+            slope = max(0.0005, min(0.25, slope))
+            mat_name = self.materials[attr[6]] if (0 <= attr[6] < len(self.materials)) else ""
+            n_m = ext.dsd_material_manning_n(mat_name)
+            c_d = {"kind": kind, "w": w_m, "h": h_m, "cells": cells}
+            af, rh, _, _ = ref.conduit_section(c_d, h_m if kind == 2 else w_m)
+            return (af / n_m) * (max(0.01, rh) ** (2.0 / 3.0)) * math.sqrt(slope)
+
+        sel_pipe_q = pipe_q_full(seed_pipe_idx) if seed_pipe_idx is not None else 0.0
+        sel_pipe_fid = self.line_attrs[seed_pipe_idx][7] if seed_pipe_idx is not None else ""
+        sel_pipe_w = self.line_attrs[seed_pipe_idx][0] if seed_pipe_idx is not None else 0
+
+        def make_pipe_fc(idx_list, role):
+            feats = []
+            for li in idx_list:
+                line = self.lines[li]
+                attr = self.line_attrs[li]
+                coords = [[line[k], line[k + 1]] for k in range(1, len(line) - 1, 2)]
+                feats.append({
+                    "type": "Feature",
+                    "properties": {
+                        "role": role,
+                        "fid": attr[7],
+                        "kind": line[0],
+                        "w_mm": attr[0],
+                        "h_mm": attr[1],
+                        "us_il": attr[3],
+                        "ds_il": attr[4],
+                        "len_m": attr[5],
+                        "q_full": round(pipe_q_full(li), 2),
+                    },
+                    "geometry": {"type": "LineString", "coordinates": coords},
+                })
+            return {"type": "FeatureCollection", "features": feats}
+
+        # Build pre-simulation 1D Longitudinal Section along downstream trunk (or upstream->seed->downstream)
+        trunk_nids = list(dn_nodes)
+        trunk_pidxs = list(dn_pipes)
+        long_sec = []
+        ch = 0.0
+        for idx_n, gnid in enumerate(trunk_nids[:25]):
+            gn = g_nodes[gnid]
+            pi = trunk_pidxs[idx_n] if idx_n < len(trunk_pidxs) else (trunk_pidxs[-1] if trunk_pidxs else None)
+            attr = self.line_attrs[pi] if pi is not None else None
+            ground = gn["cl"] if gn["cl"] is not None else gn["z_g"]
+            inv = gn["il"]
+            if inv is None and attr is not None:
+                inv = attr[3] if idx_n < len(trunk_pidxs) else attr[4]
+            if inv is None:
+                inv = ground - 2.0
+            ph = ((attr[1] or attr[0] or 600) / 1000.0) if attr else 0.6
+            long_sec.append({
+                "chainage_m": round(ch, 1),
+                "mh_id": gn["mh_id"],
+                "ground_mpd": round(ground, 2),
+                "invert_mpd": round(inv, 2),
+                "soffit_mpd": round(min(ground, inv + ph), 2),
+                "peak_hgl_mpd": round(inv, 2),  # pre-sim baseline; replaced by Peak HGL after Rattle ICM run
+                "surcharged": False,
+                "pipe_fid": attr[7] if attr else "",
+                "pipe_w_mm": attr[0] if attr else 0,
+            })
+            if idx_n < len(trunk_pidxs):
+                ch += max(5.0, float(self.line_attrs[trunk_pidxs[idx_n]][5] or 25.0))
+
+        all_node_ids = set(up_nodes) | set(dn_nodes)
+        node_feats = []
+        min_inv_net = 999.0
+        for gnid in list(all_node_ids)[:500]:
+            gn = g_nodes[gnid]
+            if gn["il"] is not None and gn["il"] < min_inv_net:
+                min_inv_net = gn["il"]
+            node_feats.append({
+                "type": "Feature",
+                "properties": {
+                    "mh_id": gn["mh_id"],
+                    "cl": gn["cl"],
+                    "il": gn["il"],
+                    "ground": round(gn["cl"] if gn["cl"] is not None else gn["z_g"], 2),
+                    "role": "downstream" if gnid in dn_nodes else "upstream",
+                },
+                "geometry": {"type": "Point", "coordinates": [gn["lon"], gn["lat"]]},
+            })
+
+        total_up_len_m = sum(max(1.0, float(self.line_attrs[li][5] or 20.0)) for li in up_pipes)
+        total_dn_len_m = sum(max(1.0, float(self.line_attrs[li][5] or 20.0)) for li in dn_pipes)
+        cap_ratio_pct = round((q_catchment_m3s / sel_pipe_q) * 100.0, 1) if sel_pipe_q > 0.01 else None
+
+        return {
+            "trace_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+            "direction": direction,
+            "seed": {
+                "lat": round(catch_lat, 5),
+                "lng": round(catch_lng, 5),
+                "fid": sel_pipe_fid,
+                "w_mm": sel_pipe_w,
+                "q_full_m3s": round(sel_pipe_q, 2),
+            },
+            "network": {
+                "upstream_pipes_count": len(up_pipes),
+                "upstream_length_m": round(total_up_len_m, 1),
+                "downstream_pipes_count": len(dn_pipes),
+                "downstream_length_m": round(total_dn_len_m, 1),
+                "traced_manholes_count": len(all_node_ids),
+                "min_invert_mpd": round(min_inv_net, 2) if min_inv_net < 900 else None,
+            },
+            "catchment": {
+                "area_km2": trace["area_km2"],
+                "area_ha": trace["area_ha"],
+                "urban_pct": urban_pct,
+                "mean_slope_pct": round(mean_slope * 100.0, 2),
+                "tc_min": round(tc_min, 1),
+                "elev_min_mpd": round(z_min_c, 1) if z_min_c < 900 else 0.0,
+                "elev_max_mpd": round(z_max_c, 1) if z_max_c > -900 else 0.0,
+                "low_tide_area_ha": round(low_tide_cnt * d8["cell_area"] / 1e4, 2),
+                "flat_urban_area_ha": round(flat_pond_cnt * d8["cell_area"] / 1e4, 2),
+                "design_rain_mm_hr": round(i_design, 1),
+                "design_runoff_m3s": round(q_catchment_m3s, 2),
+                "capacity_demand_pct": cap_ratio_pct,
+                "outfall": trace["outfall"],
+                "catchmentGeoJSON": trace["catchmentGeoJSON"],
+            },
+            "upstreamPipesGeoJSON": make_pipe_fc(up_pipes, "upstream"),
+            "downstreamPipesGeoJSON": make_pipe_fc(dn_pipes, "downstream"),
+            "tracedNodesGeoJSON": {"type": "FeatureCollection", "features": node_feats},
+            "longSectionStatic": long_sec,
+        }
 
     def _build_d8(self, stride_factor: int = 2):
         west, south, east, north = self.hk_bounds

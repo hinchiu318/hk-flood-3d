@@ -85,10 +85,12 @@ const state = {
     runToken: 0
   },
   rattleIcm: {
+    appMode: "overview", // "overview" (全港總覽) | "icm" (ICM 工程師工作台)
     available: null, // null (checking) | true | false
     engine: "",
     status: "idle", // "idle" | "running" | "ready" | "error"
     batchStatus: "idle", // "idle" | "running" | "ready" | "error"
+    traceStatus: "idle", // "idle" | "loading" | "ready" | "error"
     mode: "1d2d", // "1d" | "2d" | "1d2d"
     returnPeriod: 50, // 2, 5, 10, 20, 50, 100, 200, 500
     durationMin: 60, // 15, 30, 60, 120, 240, 360, 1440
@@ -98,6 +100,9 @@ const state = {
     frameIdx: 0,
     playing: false,
     playTimer: null,
+    floodDimMode: 0, // 0=full territory flood, 1=dimmed 25%, 2=hidden
+    icmSelection: null, // { type: "pipe"|"manhole", id, fid, label, lat, lng }
+    traceResult: null,
     pinKey: "",
     result: null,
     batchResult: null,
@@ -1126,7 +1131,8 @@ async function setup3DScene() {
   // 4c. Optional MiniICM bounded 2D catchment flood overlay (if a simulation is active)
   ensureMiniIcmLayers();
 
-  // 4d. Optional Rattle ICM coupled 1D/2D overlay (if a simulation is active)
+  // 4d. Optional Rattle ICM coupled 1D/2D & trace overlays (if active)
+  ensureIcmTraceLayers();
   ensureRattleIcmLayers();
 
   // 5. 3D Flood Risk Beacons, Footprints, Live Rainfall Columns & Labels
@@ -1767,7 +1773,17 @@ function openStormPipePopup(props, lngLat, lineCoords = null) {
   const lenStr = hyd && hyd.lenM > 0 ? `${hyd.lenM.toFixed(1)} m` : "--";
   const qStr = hyd ? `${hyd.qFull >= 10 ? hyd.qFull.toFixed(1) : hyd.qFull.toFixed(2)} m³/s` : "--";
   const vStr = hyd ? `${hyd.vFull.toFixed(2)} m/s` : "--";
-  const runBtnTxt = state.lang === "tc" ? "⚡ 在此位置開啟 Rattle ICM 1D/2D 模擬" : "⚡ Run Rattle ICM 1D/2D Here";
+  const tc = state.lang === "tc";
+
+  state.rattleIcm.icmSelection = {
+    type: "pipe",
+    id: fid || sizeText,
+    fid,
+    label: `${kindLabel} ${fid || ""} (${sizeText})`.trim(),
+    lat: lngLat.lat,
+    lng: lngLat.lng
+  };
+  syncIcmToolbar();
 
   const html = `
     <div class="pipe-popup">
@@ -1776,7 +1792,7 @@ function openStormPipePopup(props, lngLat, lineCoords = null) {
         <span class="pipe-popup-id">${escapeHtml(fid || sizeText)}</span>
       </div>
       <div class="pipe-popup-grid">
-        <span class="pipe-popup-lbl">${escapeHtml(state.lang === "tc" ? "CSDI 編號 (ID)" : "CSDI Feature ID")}</span><span class="pipe-popup-val">${escapeHtml(fid || "--")}</span>
+        <span class="pipe-popup-lbl">${escapeHtml(tc ? "CSDI 編號 (ID)" : "CSDI Feature ID")}</span><span class="pipe-popup-val">${escapeHtml(fid || "--")}</span>
         <span class="pipe-popup-lbl">${escapeHtml(t.pipeSizeLabel)}</span><span class="pipe-popup-val">${escapeHtml(sizeText)}</span>
         <span class="pipe-popup-lbl">${escapeHtml(t.pipeMaterialLabel)}</span><span class="pipe-popup-val">${escapeHtml(mat)}</span>
         <span class="pipe-popup-lbl">${escapeHtml(t.pipeLengthLabel)}</span><span class="pipe-popup-val">${escapeHtml(lenStr)}</span>
@@ -1786,7 +1802,12 @@ function openStormPipePopup(props, lngLat, lineCoords = null) {
         <span class="pipe-popup-lbl">${escapeHtml(t.pipeVelLabel)}</span><span class="pipe-popup-val">${escapeHtml(vStr)}</span>
       </div>
       ${tideHtml}
-      <button type="button" class="pipe-popup-rattle-btn" data-rattle-lat="${lngLat.lat.toFixed(5)}" data-rattle-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(runBtnTxt)}</button>
+      <div class="pipe-popup-icm-grid">
+        <button type="button" class="pipe-popup-icm-btn" data-icm-act="upstream" data-fid="${escapeHtml(fid)}" data-lat="${lngLat.lat.toFixed(5)}" data-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(tc ? "⬆ 追蹤上游管網" : "⬆ Upstream Pipes")}</button>
+        <button type="button" class="pipe-popup-icm-btn" data-icm-act="downstream" data-fid="${escapeHtml(fid)}" data-lat="${lngLat.lat.toFixed(5)}" data-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(tc ? "⬇ 下游至海口" : "⬇ Downstream")}</button>
+        <button type="button" class="pipe-popup-icm-btn" data-icm-act="catchment" data-fid="${escapeHtml(fid)}" data-lat="${lngLat.lat.toFixed(5)}" data-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(tc ? "🗺️ 上游集水區" : "🗺️ Catchment")}</button>
+        <button type="button" class="pipe-popup-icm-btn is-accent" data-icm-act="run" data-fid="${escapeHtml(fid)}" data-lat="${lngLat.lat.toFixed(5)}" data-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(tc ? "⚡ 跑 Rattle 1D/2D" : "⚡ Run 1D/2D")}</button>
+      </div>
       <div class="pipe-popup-note">${escapeHtml(t.pipePopupFootnote)}</div>
     </div>`;
 
@@ -1850,7 +1871,16 @@ function openStormManholePopup(props, lngLat) {
     ? `${(effCl - effIl).toFixed(2)} m`
     : "--";
 
-  const runBtnTxt = tc ? "⚡ 在此沙井執行 Rattle ICM 全集水區 1D/2D 模擬" : "⚡ Run Full-Catchment Rattle ICM 1D/2D Here";
+  const firstConnFid = connected[0]?.props?.fid || "";
+  state.rattleIcm.icmSelection = {
+    type: "manhole",
+    id: mhId,
+    fid: firstConnFid,
+    label: `${tc ? "沙井" : "MH"} ${mhId}${effIl !== null ? ` (IL ${effIl.toFixed(2)}m)` : ""}`,
+    lat,
+    lng: lon
+  };
+  syncIcmToolbar();
 
   const html = `
     <div class="pipe-popup">
@@ -1869,7 +1899,12 @@ function openStormManholePopup(props, lngLat) {
       </div>
       <div class="pipe-popup-conn-title">${escapeHtml(tc ? `連接 CSDI 渠管（${connected.length} 條）` : `Connected CSDI Conduits (${connected.length})`)}</div>
       <div class="pipe-popup-conn-list">${connHtml}</div>
-      <button type="button" class="pipe-popup-rattle-btn" data-rattle-lat="${lat.toFixed(5)}" data-rattle-lng="${lon.toFixed(5)}">${escapeHtml(runBtnTxt)}</button>
+      <div class="pipe-popup-icm-grid">
+        <button type="button" class="pipe-popup-icm-btn" data-icm-act="upstream" data-fid="${escapeHtml(firstConnFid)}" data-lat="${lat.toFixed(5)}" data-lng="${lon.toFixed(5)}">${escapeHtml(tc ? "⬆ 追蹤上游管網" : "⬆ Upstream Pipes")}</button>
+        <button type="button" class="pipe-popup-icm-btn" data-icm-act="downstream" data-fid="${escapeHtml(firstConnFid)}" data-lat="${lat.toFixed(5)}" data-lng="${lon.toFixed(5)}">${escapeHtml(tc ? "⬇ 下游至海口" : "⬇ Downstream")}</button>
+        <button type="button" class="pipe-popup-icm-btn" data-icm-act="catchment" data-fid="${escapeHtml(firstConnFid)}" data-lat="${lat.toFixed(5)}" data-lng="${lon.toFixed(5)}">${escapeHtml(tc ? "🗺️ 上游集水區" : "🗺️ Catchment")}</button>
+        <button type="button" class="pipe-popup-icm-btn is-accent" data-icm-act="run" data-fid="${escapeHtml(firstConnFid)}" data-lat="${lat.toFixed(5)}" data-lng="${lon.toFixed(5)}">${escapeHtml(tc ? "⚡ 跑 Rattle 1D/2D" : "⚡ Run 1D/2D")}</button>
+      </div>
     </div>`;
 
   hoverPopup?.remove();
@@ -1935,19 +1970,27 @@ function openRattlePipePopup(props, lngLat) {
 function bindPipePopupActions() {
   const el = pipePopup?.getElement?.();
   if (!el) return;
-  const btn = el.querySelector(".pipe-popup-rattle-btn");
-  if (!btn) return;
-  btn.addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    const lat = Number(btn.dataset.rattleLat);
-    const lng = Number(btn.dataset.rattleLng);
-    pipePopup?.remove();
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+  el.querySelectorAll("[data-icm-act]").forEach((btn) => {
+    btn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      const act = btn.dataset.icmAct;
+      const lat = Number(btn.dataset.lat);
+      const lng = Number(btn.dataset.lng);
+      const fid = btn.dataset.fid || "";
+      pipePopup?.remove();
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      if (state.rattleIcm.appMode !== "icm") setAppMode("icm", false);
       inspectCustomPoint(lat, lng, null, false);
-      setTimeout(() => {
-        document.getElementById("rattleIcmCard")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      }, 120);
-    }
+      if (act === "run") {
+        await runIcmTrace("both", lat, lng, fid);
+        document.getElementById("rattleRunBtn")?.click();
+      } else {
+        await runIcmTrace(act, lat, lng, fid);
+        setTimeout(() => {
+          document.getElementById("icmTraceCard")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 120);
+      }
+    });
   });
 }
 
@@ -2972,6 +3015,331 @@ function refreshActiveInspector() {
 }
 
 // --- Rattle ICM (Full-Catchment 1D / 2D / 1D-2D Coupled Engineering Workbench) ---
+
+function setAppMode(mode, autoZoom = true) {
+  const ri = state.rattleIcm;
+  ri.appMode = mode === "icm" ? "icm" : "overview";
+  const isIcm = ri.appMode === "icm";
+
+  document.getElementById("appModeOverviewBtn")?.classList.toggle("active", !isIcm);
+  document.getElementById("appModeOverviewBtn")?.setAttribute("aria-selected", String(!isIcm));
+  document.getElementById("appModeIcmBtn")?.classList.toggle("active", isIcm);
+  document.getElementById("appModeIcmBtn")?.setAttribute("aria-selected", String(isIcm));
+  document.getElementById("icmToolbar")?.classList.toggle("hidden", !isIcm);
+  document.body.classList.toggle("icm-engineer-mode", isIcm);
+
+  if (isIcm) {
+    // Auto-enable DSD Stormwater Pipes & Manholes so engineers can click any pipe/manhole immediately
+    const chk = document.getElementById("chkStormPipes");
+    if (!state.layers.stormPipes) {
+      state.layers.stormPipes = true;
+      if (chk) chk.checked = true;
+      ensureStormwaterLayers();
+      updateStormwaterStatus();
+    }
+    // Sync Return Period with left panel if numeric
+    const curRp = Number(state.climate?.returnPeriod);
+    if (Number.isFinite(curRp) && curRp >= 2) ri.returnPeriod = curRp;
+    if (autoZoom && map && map.getZoom() < 14.2) {
+      map.easeTo({ zoom: 14.8, duration: 700 });
+    }
+  } else {
+    ri.floodDimMode = 0;
+    applyIcmFloodDimMode();
+  }
+  syncIcmToolbar();
+}
+
+function applyIcmFloodDimMode() {
+  if (!map) return;
+  const m = state.rattleIcm.floodDimMode;
+  const pluvOp = m === 0 ? getEffectivePluvialOpacity() : m === 1 ? 0.22 : 0.0;
+  const coastOp = m === 0 ? 0.85 : m === 1 ? 0.25 : 0.0;
+  if (map.getLayer("lidar-pluvial-layer")) {
+    map.setPaintProperty("lidar-pluvial-layer", "raster-opacity", pluvOp);
+  }
+  if (map.getLayer("lidar-flood-layer")) {
+    map.setPaintProperty("lidar-flood-layer", "raster-opacity", coastOp);
+  }
+  const btn = document.getElementById("icmToggleFloodBtn");
+  if (btn) {
+    const tc = state.lang === "tc";
+    btn.textContent = m === 0
+      ? (tc ? "🌊 全港水浸：顯示" : "🌊 HK Flood: On")
+      : m === 1
+      ? (tc ? "🌊 全港水浸：淡化" : "🌊 HK Flood: Dim")
+      : (tc ? "🌊 全港水浸：隱藏" : "🌊 HK Flood: Off");
+    btn.classList.toggle("active", m === 0);
+  }
+}
+
+function syncIcmToolbar() {
+  const ri = state.rattleIcm;
+  const tc = state.lang === "tc";
+  const rpSel = document.getElementById("icmTbRp");
+  const durSel = document.getElementById("icmTbDur");
+  if (rpSel) rpSel.value = String(ri.returnPeriod);
+  if (durSel) durSel.value = String(ri.durationMin);
+
+  const selEl = document.getElementById("icmTbSelection");
+  const hasSel = Boolean(ri.icmSelection);
+  if (selEl) {
+    if (hasSel) {
+      selEl.textContent = `${tc ? "已選：" : "Selected: "}${ri.icmSelection.label}`;
+      selEl.classList.add("has-sel");
+    } else {
+      selEl.textContent = tc
+        ? "點擊任何藍色渠管或沙井，即時追蹤上游管網及集水區"
+        : "Click any blue stormwater pipe or manhole to trace upstream network & catchment";
+      selEl.classList.remove("has-sel");
+    }
+  }
+  for (const id of ["icmTraceUpBtn", "icmTraceDownBtn", "icmTraceCatchBtn", "icmToolbarRunBtn"]) {
+    const b = document.getElementById(id);
+    if (b) b.disabled = !hasSel;
+  }
+  const dir = ri.traceResult?.direction;
+  document.getElementById("icmTraceUpBtn")?.classList.toggle("active", dir === "upstream" || dir === "both");
+  document.getElementById("icmTraceDownBtn")?.classList.toggle("active", dir === "downstream" || dir === "both");
+  document.getElementById("icmTraceCatchBtn")?.classList.toggle("active", dir === "catchment" || dir === "both");
+}
+
+function clearIcmTraceOverlay() {
+  state.rattleIcm.traceResult = null;
+  state.rattleIcm.traceStatus = "idle";
+  if (map) {
+    for (const id of [
+      "icm-trace-nodes-layer",
+      "icm-trace-down-pipes-layer",
+      "icm-trace-up-pipes-layer",
+      "icm-trace-catchment-line",
+      "icm-trace-catchment-fill"
+    ]) {
+      if (map.getLayer(id)) map.removeLayer(id);
+    }
+    for (const src of [
+      "icm-trace-nodes-src",
+      "icm-trace-down-pipes-src",
+      "icm-trace-up-pipes-src",
+      "icm-trace-catchment-src"
+    ]) {
+      if (map.getSource(src)) map.removeSource(src);
+    }
+  }
+  syncIcmToolbar();
+}
+
+function ensureIcmTraceLayers() {
+  const tr = state.rattleIcm.traceResult;
+  if (!map || !isStormwaterStyleReady() || !tr) return;
+  const beforeId = ["rattle-icm-pipes-layer", "rainfall-3d-columns", "flood-zones-3d", "flood-beacons-3d"].find((id) =>
+    map.getLayer(id)
+  );
+
+  // 1. Upstream Surface Catchment Polygon (emerald)
+  if (tr.catchment?.catchmentGeoJSON) {
+    const src = map.getSource("icm-trace-catchment-src");
+    if (!src) map.addSource("icm-trace-catchment-src", { type: "geojson", data: tr.catchment.catchmentGeoJSON });
+    else src.setData(tr.catchment.catchmentGeoJSON);
+    if (!map.getLayer("icm-trace-catchment-fill")) {
+      map.addLayer(
+        {
+          id: "icm-trace-catchment-fill",
+          type: "fill",
+          source: "icm-trace-catchment-src",
+          paint: { "fill-color": "#10b981", "fill-opacity": 0.14 }
+        },
+        beforeId
+      );
+    }
+    if (!map.getLayer("icm-trace-catchment-line")) {
+      map.addLayer(
+        {
+          id: "icm-trace-catchment-line",
+          type: "line",
+          source: "icm-trace-catchment-src",
+          paint: { "line-color": "#34d399", "line-width": 2.6, "line-dasharray": [4, 2], "line-opacity": 0.95 }
+        },
+        beforeId
+      );
+    }
+  }
+
+  // 2. Upstream Connected DSD Pipe Tree (glowing amber/gold)
+  if (tr.upstreamPipesGeoJSON) {
+    const src = map.getSource("icm-trace-up-pipes-src");
+    if (!src) map.addSource("icm-trace-up-pipes-src", { type: "geojson", data: tr.upstreamPipesGeoJSON });
+    else src.setData(tr.upstreamPipesGeoJSON);
+    if (!map.getLayer("icm-trace-up-pipes-layer")) {
+      map.addLayer(
+        {
+          id: "icm-trace-up-pipes-layer",
+          type: "line",
+          source: "icm-trace-up-pipes-src",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": "#fbbf24",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 13, 3.2, 16, 6.2],
+            "line-opacity": 0.96
+          }
+        },
+        beforeId
+      );
+    }
+  }
+
+  // 3. Downstream Trunk Path to Outfall (glowing magenta)
+  if (tr.downstreamPipesGeoJSON) {
+    const src = map.getSource("icm-trace-down-pipes-src");
+    if (!src) map.addSource("icm-trace-down-pipes-src", { type: "geojson", data: tr.downstreamPipesGeoJSON });
+    else src.setData(tr.downstreamPipesGeoJSON);
+    if (!map.getLayer("icm-trace-down-pipes-layer")) {
+      map.addLayer(
+        {
+          id: "icm-trace-down-pipes-layer",
+          type: "line",
+          source: "icm-trace-down-pipes-src",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": "#f472b6",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 13, 3.6, 16, 6.8],
+            "line-opacity": 0.96
+          }
+        },
+        beforeId
+      );
+    }
+  }
+
+  // 4. Traced Manholes
+  if (tr.tracedNodesGeoJSON) {
+    const src = map.getSource("icm-trace-nodes-src");
+    if (!src) map.addSource("icm-trace-nodes-src", { type: "geojson", data: tr.tracedNodesGeoJSON });
+    else src.setData(tr.tracedNodesGeoJSON);
+    if (!map.getLayer("icm-trace-nodes-layer")) {
+      map.addLayer(
+        {
+          id: "icm-trace-nodes-layer",
+          type: "circle",
+          source: "icm-trace-nodes-src",
+          paint: {
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 3.0, 16, 5.2],
+            "circle-color": ["match", ["get", "role"], "downstream", "#f472b6", "#fbbf24"],
+            "circle-stroke-color": "#0f172a",
+            "circle-stroke-width": 1.4
+          }
+        },
+        beforeId
+      );
+    }
+  }
+}
+
+async function runIcmTrace(direction = "both", latOverride = null, lngOverride = null, fidOverride = null) {
+  const ri = state.rattleIcm;
+  const sel = ri.icmSelection;
+  const lat = latOverride ?? sel?.lat;
+  const lng = lngOverride ?? sel?.lng;
+  const fid = fidOverride ?? sel?.fid ?? "";
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+  ri.traceStatus = "loading";
+  syncIcmToolbar();
+  try {
+    const tideInfo = getMiniIcmTideInfo(lat, lng, null);
+    const resp = await fetch("./api/rattle-icm/trace", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lat,
+        lng,
+        fid,
+        direction,
+        returnPeriod: ri.returnPeriod,
+        durationMin: ri.durationMin,
+        climateUpliftPct: getActiveClimateUpliftPct(),
+        tideMpd: Number(tideInfo.tideMpd) || 2.3
+      })
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);
+    ri.traceStatus = "ready";
+    ri.traceResult = data;
+    ensureIcmTraceLayers();
+    syncIcmToolbar();
+    refreshActiveInspector();
+  } catch (err) {
+    ri.traceStatus = "error";
+    console.warn("ICM trace failed:", err);
+    syncIcmToolbar();
+  }
+}
+
+function buildIcmTraceCardHtml() {
+  const tr = state.rattleIcm.traceResult;
+  if (!tr) return "";
+  const tc = state.lang === "tc";
+  const net = tr.network || {};
+  const ca = tr.catchment || {};
+  const sd = tr.seed || {};
+  const ratio = ca.capacity_demand_pct;
+  const isOver = ratio !== null && ratio !== undefined && ratio > 100;
+
+  const capBanner = ratio !== null && ratio !== undefined
+    ? `<div class="icm-cap-alert ${isOver ? "is-over" : "is-ok"}">
+         ${escapeHtml(
+           isOver
+             ? (tc
+                 ? `🚨 瓶頸預警：${state.rattleIcm.returnPeriod} 年一遇集水區設計徑流 ${ca.design_runoff_m3s} m³/s 超出此渠管滿管能力 ${sd.q_full_m3s} m³/s（需求達 ${ratio}%）`
+                 : `🚨 Bottleneck: ${state.rattleIcm.returnPeriod}-yr catchment runoff ${ca.design_runoff_m3s} m³/s exceeds conduit Q_full ${sd.q_full_m3s} m³/s (${ratio}%)`)
+             : (tc
+                 ? `✅ 初步容量充足：${state.rattleIcm.returnPeriod} 年一遇設計徑流 ${ca.design_runoff_m3s} m³/s ≤ 滿管能力 ${sd.q_full_m3s} m³/s（使用率 ${ratio}%）`
+                 : `✅ Adequate Capacity: ${state.rattleIcm.returnPeriod}-yr runoff ${ca.design_runoff_m3s} m³/s ≤ Q_full ${sd.q_full_m3s} m³/s (${ratio}%)`)
+         )}
+       </div>`
+    : "";
+
+  const staticLs = buildRattleLongSectionSvg(tr.longSectionStatic, tc);
+
+  return `
+    <div id="icmTraceCard" class="info-card mini-icm-card icm-trace-card">
+      <div class="mini-icm-header">
+        <span class="info-label" style="margin-bottom:0;">${escapeHtml(tc ? `ICM 拓撲追蹤與集水區分析 · ${sd.fid || "已選管網"}` : `ICM Trace & Catchment Analysis · ${sd.fid || "Selection"}`)}</span>
+        <span class="mini-icm-badge" style="background:rgba(251,191,36,0.2);color:#fbbf24;">${tr.trace_ms} ms</span>
+      </div>
+      <div class="mini-icm-kpis" style="margin-top:6px;">
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(tc ? "⬆ 上游相連渠管" : "⬆ Upstream Pipes")}</div>
+          <div class="mini-icm-kpi-val">${net.upstream_pipes_count} 條 · ${Math.round(net.upstream_length_m || 0)}m</div>
+        </div>
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(tc ? "⬇ 下游主幹至海口" : "⬇ Downstream Trunk")}</div>
+          <div class="mini-icm-kpi-val">${net.downstream_pipes_count} 條 · ${Math.round(net.downstream_length_m || 0)}m</div>
+        </div>
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(tc ? "🗺️ 上游集水區面積" : "🗺️ Upstream Catchment")}</div>
+          <div class="mini-icm-kpi-val">${ca.area_ha} ha (${ca.area_km2} km²)</div>
+        </div>
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(tc ? "市區比例 / 匯流時間 Tc" : "Urban % / Tc")}</div>
+          <div class="mini-icm-kpi-val">${ca.urban_pct}% · ${ca.tc_min} min</div>
+        </div>
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(tc ? "高程範圍 / 低窪臨潮面積" : "Elev Range / Low-Tide")}</div>
+          <div class="mini-icm-kpi-val">${ca.elev_min_mpd}–${ca.elev_max_mpd}m · ${ca.low_tide_area_ha}ha</div>
+        </div>
+        <div class="mini-icm-kpi">
+          <div class="mini-icm-kpi-lbl">${escapeHtml(tc ? "設計雨強 / 估算徑流 Qp" : "Design Rain / Qp")}</div>
+          <div class="mini-icm-kpi-val is-warn">${ca.design_rain_mm_hr} mm/h · ${ca.design_runoff_m3s} m³/s</div>
+        </div>
+      </div>
+      ${capBanner}
+      ${staticLs}
+      <div class="mini-icm-hydro-legend" style="margin-top:5px;">
+        ${escapeHtml(tc ? "🟡 黃線＝上游相連渠網 · 🩷 粉線＝下游至海口主幹 · 🟢 綠框＝上游地表集水區" : "🟡 Gold = Upstream Pipes · 🩷 Pink = Downstream Trunk · 🟢 Green = Upstream Catchment")}
+      </div>
+    </div>`;
+}
 
 async function probeRattleIcmHealth() {
   try {
@@ -4156,6 +4524,8 @@ function renderCustomInspector(pin) {
 
     ${buildRainImpactCardHtml(pin.lat, pin.lng, sample)}
 
+    ${buildIcmTraceCardHtml()}
+
     ${buildMiniIcmCardHtml(pin.lat, pin.lng, Boolean(sample?.isOcean), sample)}
 
     ${buildRattleIcmCardHtml(pin.lat, pin.lng, Boolean(sample?.isOcean), sample)}
@@ -4436,6 +4806,8 @@ function renderInspector(loc) {
     </div>
 
     ${buildRainImpactCardHtml(loc.lat, loc.lng, sample)}
+
+    ${buildIcmTraceCardHtml()}
 
     ${buildMiniIcmCardHtml(loc.lat, loc.lng, Boolean(sample?.isOcean), sample)}
 
@@ -5686,6 +6058,48 @@ function bindUI() {
       applyStormwaterVisibility();
     }
     updateStormwaterStatus();
+  });
+
+  // Two-Mode Switcher (Territory-Wide Overview vs. Rattle ICM Engineer Mode) & Floating ICM Toolbar
+  document.getElementById("appModeOverviewBtn")?.addEventListener("click", () => setAppMode("overview", false));
+  document.getElementById("appModeIcmBtn")?.addEventListener("click", () => setAppMode("icm", true));
+
+  document.getElementById("icmTbRp")?.addEventListener("change", (e) => {
+    const rp = Number(e.target.value) || 50;
+    state.rattleIcm.returnPeriod = rp;
+    // Sync left panel territory-wide Return Period when matching chip exists
+    if (state.climate && [2, 5, 10, 20, 50, 100, 200].includes(rp)) {
+      state.climate.returnPeriod = String(rp);
+      renderSurgeControls();
+      updateLiDARFloodOverlay(true);
+    }
+    if (state.rattleIcm.traceResult) runIcmTrace(state.rattleIcm.traceResult.direction || "both");
+    else refreshActiveInspector();
+  });
+  document.getElementById("icmTbDur")?.addEventListener("change", (e) => {
+    state.rattleIcm.durationMin = Number(e.target.value) || 60;
+    if (state.rattleIcm.traceResult) runIcmTrace(state.rattleIcm.traceResult.direction || "both");
+    else refreshActiveInspector();
+  });
+  document.getElementById("icmTraceUpBtn")?.addEventListener("click", () => runIcmTrace("upstream"));
+  document.getElementById("icmTraceDownBtn")?.addEventListener("click", () => runIcmTrace("downstream"));
+  document.getElementById("icmTraceCatchBtn")?.addEventListener("click", () => runIcmTrace("catchment"));
+  document.getElementById("icmToolbarRunBtn")?.addEventListener("click", async () => {
+    const sel = state.rattleIcm.icmSelection;
+    if (!sel) return;
+    inspectCustomPoint(sel.lat, sel.lng, null, false);
+    if (!state.rattleIcm.traceResult) await runIcmTrace("both", sel.lat, sel.lng, sel.fid);
+    document.getElementById("rattleRunBtn")?.click();
+  });
+  document.getElementById("icmToggleFloodBtn")?.addEventListener("click", () => {
+    state.rattleIcm.floodDimMode = (state.rattleIcm.floodDimMode + 1) % 3;
+    applyIcmFloodDimMode();
+  });
+  document.getElementById("icmToolbarClearBtn")?.addEventListener("click", () => {
+    clearIcmTraceOverlay();
+    clearRattleIcmOverlay();
+    clearStormwaterSelection();
+    pipePopup?.remove();
   });
 
   // Inquiry & Author Modal

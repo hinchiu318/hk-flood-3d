@@ -87,6 +87,30 @@ class HKFloodRattleHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        if self.path == "/api/rattle-icm/trace":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+                lat = float(body["lat"])
+                lng = float(body["lng"])
+                fid = str(body.get("fid", "") or "")
+                direction = str(body.get("direction", "both"))
+                rp = int(body.get("returnPeriod", 50))
+                dur_min = float(body.get("durationMin", 60.0))
+                uplift = float(body.get("climateUpliftPct", 0.0))
+                tide = float(body.get("tideMpd", 2.3))
+
+                db = _get_db()
+                res = db.trace_icm_selection(
+                    lat=lat, lng=lng, fid=fid, direction=direction,
+                    return_period=rp, duration_min=dur_min,
+                    climate_uplift_pct=uplift, tide_mpd=tide,
+                )
+                self._send_json(200, res)
+            except Exception as exc:
+                self._send_json(400, {"error": str(exc)})
+            return
+
         if self.path == "/api/rattle-icm/run":
             try:
                 t0 = time.perf_counter()

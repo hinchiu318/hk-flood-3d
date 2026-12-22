@@ -3086,3 +3086,85 @@ body.theme-light .rain-zone-chip.is-active-zone .rain-zone-val {
 body.theme-light .mini-icm-reset-link {
   color: #0284c7;
 }
+
+/* Stormwater Manhole Popup & Rattle ICM 1D/2D Card */
+.pipe-popup-badge.is-surcharged {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+.pipe-popup-conn-title {
+  margin-top: 7px;
+  margin-bottom: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.pipe-popup-conn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 6px;
+}
+.pipe-popup-conn-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.4px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.pipe-popup-rattle-btn {
+  display: block;
+  width: 100%;
+  margin: 7px 0 5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(14, 165, 233, 0.18);
+  color: #7dd3fc;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pipe-popup-rattle-btn:hover {
+  background: rgba(14, 165, 233, 0.34);
+  color: #ffffff;
+}
+body.theme-light .pipe-popup-rattle-btn {
+  color: #0369a1;
+  background: rgba(14, 165, 233, 0.12);
+}
+.rattle-icm-card {
+  border-color: rgba(52, 211, 153, 0.32);
+}
+.rattle-badge {
+  background: rgba(16, 185, 129, 0.2) !important;
+  color: #6ee7b7 !important;
+}
+body.theme-light .rattle-badge {
+  color: #047857 !important;
+}
+.rattle-mode-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin-top: 8px;
+}
+.rattle-meta-line {
+  margin-top: 6px;
+  font-size: 10.4px;
+  color: var(--text-secondary);
+}
+.rattle-cmd {
+  display: block;
+  margin-top: 5px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.65);
+  color: #6ee7b7;
+  font-size: 10.5px;
+  word-break: break-all;
+}

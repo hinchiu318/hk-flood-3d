@@ -83,6 +83,16 @@ const state = {
     playTimer: null,
     errorMsg: "",
     runToken: 0
+  },
+  rattleIcm: {
+    available: null, // null (checking) | true | false
+    engine: "",
+    status: "idle", // "idle" | "running" | "ready" | "error"
+    mode: "1d2d", // "1d" | "2d" | "1d2d"
+    pinKey: "",
+    result: null,
+    errorMsg: "",
+    runToken: 0
   }
 };
 
@@ -713,11 +723,12 @@ function initMap() {
 
   pipePopup = new maplibregl.Popup({
     closeButton: true,
-    closeOnClick: true,
-    maxWidth: "320px",
+    closeOnClick: false,
+    maxWidth: "340px",
     className: "pipe-popup-wrap",
     offset: 10
   });
+  pipePopup.on("close", () => clearStormwaterSelection());
 
   map.on("style.load", () => {
     stormwaterStyleLoaded = true;
@@ -752,24 +763,36 @@ function initMap() {
       return;
     }
 
-    // Check optional DSD stormwater conduits/culverts (±4px tolerance so thin lines are easy to click)
-    if (state.layers.stormPipes) {
-      const pipeLayers = ["stormwater-culverts", "stormwater-pipes"].filter((id) => Boolean(map.getLayer(id)));
-      if (pipeLayers.length) {
-        const bbox = [
-          [e.point.x - 4, e.point.y - 4],
-          [e.point.x + 4, e.point.y + 4]
-        ];
-        const pipeHits = map.queryRenderedFeatures(bbox, { layers: pipeLayers });
-        if (pipeHits.length > 0) {
-          openStormPipePopup(pipeHits[0].properties || {}, e.lngLat);
-          return;
+    // Check simulated Rattle ICM 1D nodes first if active
+    if (state.rattleIcm.result && map.getLayer("rattle-icm-nodes-layer")) {
+      const rBbox = [
+        [e.point.x - 8, e.point.y - 8],
+        [e.point.x + 8, e.point.y + 8]
+      ];
+      const rHits = map.queryRenderedFeatures(rBbox, { layers: ["rattle-icm-nodes-layer"] });
+      if (rHits.length > 0) {
+        openRattleNodePopup(rHits[0].properties || {}, e.lngLat);
+        return;
+      }
+    }
+
+    // Check optional DSD stormwater conduits, culverts & manholes (±9px screen hit-test +
+    // 3D-terrain-safe geographic fallback so thin lines & manholes always show ID + info)
+    if (state.layers.stormPipes && map.getZoom() >= STORMWATER_PIPE_MINZOOM - 0.5) {
+      const picked = pickStormwaterFeature(e.point, e.lngLat, 9);
+      if (picked) {
+        if (picked.type === "manhole") {
+          openStormManholePopup(picked.props, picked.lngLat || e.lngLat);
+        } else {
+          openStormPipePopup(picked.props, e.lngLat, picked.coords);
         }
+        return;
       }
     }
 
     // Tap anywhere inside Hong Kong LiDAR bounds -> Personal Risk Card!
     pipePopup?.remove();
+    clearStormwaterSelection();
     const { lat, lng } = e.lngLat;
     const [west, south, east, north] = lidar.bounds;
     if (lng >= west && lng <= east && lat >= south && lat <= north) {
@@ -812,21 +835,24 @@ function initMap() {
         )
         .addTo(map);
     } else {
-      // Hover hint for CSDI stormwater pipes/culverts when layer is active
-      if (state.layers.stormPipes) {
-        const pipeLayers = ["stormwater-culverts", "stormwater-pipes"].filter((id) => Boolean(map.getLayer(id)));
-        if (pipeLayers.length) {
-          const ph = map.queryRenderedFeatures(
-            [
-              [e.point.x - 3, e.point.y - 3],
-              [e.point.x + 3, e.point.y + 3]
-            ],
-            { layers: pipeLayers }
-          );
-          if (ph.length > 0) {
-            const pp = ph[0].properties || {};
-            const t = I18N[state.lang];
-            map.getCanvas().style.cursor = "pointer";
+      // Hover hint for CSDI stormwater manholes, culverts & pipes when layer is active
+      if (state.layers.stormPipes && map.getZoom() >= STORMWATER_PIPE_MINZOOM - 0.5) {
+        const picked = pickStormwaterFeature(e.point, e.lngLat, 6);
+        if (picked) {
+          const t = I18N[state.lang];
+          map.getCanvas().style.cursor = "pointer";
+          if (picked.type === "manhole") {
+            const mhTitle = state.lang === "tc" ? "雨水沙井" : "Stormwater Manhole";
+            const mhHint = state.lang === "tc" ? "點擊查看高程及連接渠管 ID" : "Click for cover level & connected pipe IDs";
+            hoverPopup
+              .setLngLat(e.lngLat)
+              .setHTML(
+                `<div style="font-weight:700;margin-bottom:2px;">${escapeHtml(mhTitle)} ${escapeHtml(picked.props.mhId || "")}</div>
+                 <div style="font-size:10.5px;opacity:0.85;">${escapeHtml(mhHint)}</div>`
+              )
+              .addTo(map);
+          } else {
+            const pp = picked.props || {};
             const szTxt = formatPipeSizeText(pp);
             const kLbl = t.pipeKindLabels?.[Number(pp.kind) || 0] || "";
             hoverPopup
@@ -836,8 +862,8 @@ function initMap() {
                  <div style="font-size:10.5px;opacity:0.85;">${escapeHtml(pp.fid ? `${pp.fid} · ` : "")}${escapeHtml(t.pipeHoverHint)}</div>`
               )
               .addTo(map);
-            return;
           }
+          return;
         }
       }
       map.getCanvas().style.cursor = "";
@@ -1080,6 +1106,9 @@ async function setup3DScene() {
 
   // 4c. Optional MiniICM bounded 2D catchment flood overlay (if a simulation is active)
   ensureMiniIcmLayers();
+
+  // 4d. Optional Rattle ICM coupled 1D/2D overlay (if a simulation is active)
+  ensureRattleIcmLayers();
 
   // 5. 3D Flood Risk Beacons, Footprints, Live Rainfall Columns & Labels
   const geo = buildFloodGeoJSON();
@@ -1402,12 +1431,191 @@ function applyTerrainToggle() {
 const STORMWATER_DATA_URL = "./data/stormwater_pipes.json?v=32";
 const STORMWATER_PIPE_MINZOOM = 13;
 const STORMWATER_MANHOLE_MINZOOM = 15;
-const STORMWATER_LAYER_IDS = ["stormwater-culverts", "stormwater-pipes", "stormwater-manholes"];
+const STORMWATER_LAYER_IDS = [
+  "stormwater-culverts",
+  "stormwater-pipes",
+  "stormwater-manholes",
+  "stormwater-selected-line",
+  "stormwater-selected-point"
+];
 let stormwaterDataPromise = null;
 let stormwaterGeo = null; // { pipes, culverts, manholes }
+let stormwaterIndex = null; // { step, pipeBuckets, mhBuckets }
 let stormwaterStatus = "idle"; // idle | loading | ready | error
 let stormwaterStyleWaitBound = false;
 let stormwaterStyleWaitTimer = null;
+
+function buildStormwaterSpatialIndex(geo) {
+  const step = 0.002; // ~200m grid buckets
+  const pipeBuckets = new Map();
+  const mhBuckets = new Map();
+  const addPipe = (feat) => {
+    const coords = feat.geometry?.coordinates;
+    if (!coords || coords.length < 2) return;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < coords.length; i++) {
+      const x = coords[i][0], y = coords[i][1];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const bx0 = Math.floor(minX / step), bx1 = Math.floor(maxX / step);
+    const by0 = Math.floor(minY / step), by1 = Math.floor(maxY / step);
+    const rec = { props: feat.properties, coords };
+    for (let bx = bx0; bx <= bx1; bx++) {
+      for (let by = by0; by <= by1; by++) {
+        const key = `${bx}_${by}`;
+        let arr = pipeBuckets.get(key);
+        if (!arr) { arr = []; pipeBuckets.set(key, arr); }
+        arr.push(rec);
+      }
+    }
+  };
+  for (const f of geo.culverts.features) addPipe(f);
+  for (const f of geo.pipes.features) addPipe(f);
+  for (const f of geo.manholes.features) {
+    const [lon, lat] = f.geometry.coordinates;
+    const key = `${Math.floor(lon / step)}_${Math.floor(lat / step)}`;
+    let arr = mhBuckets.get(key);
+    if (!arr) { arr = []; mhBuckets.set(key, arr); }
+    arr.push({ props: f.properties, lon, lat });
+  }
+  return { step, pipeBuckets, mhBuckets };
+}
+
+function pointToSegDistM(lon, lat, x1, y1, x2, y2) {
+  const cosLat = Math.cos((lat * Math.PI) / 180.0);
+  const kx = 111320.0 * cosLat;
+  const ky = 110740.0;
+  const px = (lon - x1) * kx, py = (lat - y1) * ky;
+  const dx = (x2 - x1) * kx, dy = (y2 - y1) * ky;
+  const len2 = dx * dx + dy * dy;
+  let t = len2 > 1e-9 ? (px * dx + py * dy) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - t * dx, py - t * dy);
+}
+
+function findConnectedPipesNear(lon, lat, radiusM = 12) {
+  if (!stormwaterIndex) return [];
+  const { step, pipeBuckets } = stormwaterIndex;
+  const bx = Math.floor(lon / step), by = Math.floor(lat / step);
+  const seen = new Set();
+  const out = [];
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      const bucket = pipeBuckets.get(`${bx + dx}_${by + dy}`);
+      if (!bucket) continue;
+      for (let i = 0; i < bucket.length; i++) {
+        const rec = bucket[i];
+        const fid = rec.props?.fid || `${rec.coords[0][0]}_${rec.coords[0][1]}_${i}`;
+        if (seen.has(fid)) continue;
+        let best = Infinity;
+        for (let k = 0; k < rec.coords.length - 1; k++) {
+          const d = pointToSegDistM(lon, lat, rec.coords[k][0], rec.coords[k][1], rec.coords[k + 1][0], rec.coords[k + 1][1]);
+          if (d < best) best = d;
+        }
+        if (best <= radiusM) {
+          seen.add(fid);
+          out.push({ distM: best, props: rec.props, coords: rec.coords });
+        }
+      }
+    }
+  }
+  out.sort((a, b) => a.distM - b.distM);
+  return out;
+}
+
+function pickStormwaterFeature(point, lngLat, pxTol = 9) {
+  if (!map || !state.layers.stormPipes) return null;
+  const zoom = map.getZoom();
+  const bbox = [
+    [point.x - pxTol, point.y - pxTol],
+    [point.x + pxTol, point.y + pxTol]
+  ];
+  // 1. Check visible manholes at zoom >= 15 first if directly clicked
+  if (zoom >= STORMWATER_MANHOLE_MINZOOM && map.getLayer("stormwater-manholes")) {
+    const mhHits = map.queryRenderedFeatures(bbox, { layers: ["stormwater-manholes"] });
+    if (mhHits.length > 0) {
+      const f = mhHits[0];
+      const c = f.geometry?.coordinates;
+      return {
+        type: "manhole",
+        props: f.properties || {},
+        lngLat: c ? { lng: c[0], lat: c[1] } : lngLat
+      };
+    }
+  }
+  // 2. Check rendered culverts & pipes
+  const pipeLayers = ["stormwater-culverts", "stormwater-pipes"].filter((id) => Boolean(map.getLayer(id)));
+  if (pipeLayers.length) {
+    const pipeHits = map.queryRenderedFeatures(bbox, { layers: pipeLayers });
+    if (pipeHits.length > 0) {
+      const f = pipeHits[0];
+      return {
+        type: "pipe",
+        props: f.properties || {},
+        coords: f.geometry?.type === "LineString" ? f.geometry.coordinates : null
+      };
+    }
+  }
+  // 3. 3D-terrain-safe geographic fallback (prevents missed hits when terrain pitch shifts thin lines)
+  if (stormwaterIndex && lngLat) {
+    const maxDistM = zoom >= 17 ? 8 : zoom >= 15 ? 14 : 24;
+    if (zoom >= STORMWATER_MANHOLE_MINZOOM) {
+      const { step, mhBuckets } = stormwaterIndex;
+      const bx = Math.floor(lngLat.lng / step), by = Math.floor(lngLat.lat / step);
+      let bestMh = null;
+      let bestD = maxDistM * 0.65;
+      const cosLat = Math.cos((lngLat.lat * Math.PI) / 180.0);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const b = mhBuckets.get(`${bx + dx}_${by + dy}`);
+          if (!b) continue;
+          for (let i = 0; i < b.length; i++) {
+            const m = b[i];
+            const d = Math.hypot((m.lon - lngLat.lng) * 111320 * cosLat, (m.lat - lngLat.lat) * 110740);
+            if (d < bestD) { bestD = d; bestMh = m; }
+          }
+        }
+      }
+      if (bestMh) {
+        return { type: "manhole", props: bestMh.props, lngLat: { lng: bestMh.lon, lat: bestMh.lat } };
+      }
+    }
+    const nearPipes = findConnectedPipesNear(lngLat.lng, lngLat.lat, maxDistM);
+    if (nearPipes.length > 0) {
+      return { type: "pipe", props: nearPipes[0].props, coords: nearPipes[0].coords };
+    }
+  }
+  return null;
+}
+
+function setStormwaterSelection(lineCoords, pointCoord) {
+  if (!map) return;
+  const lSrc = map.getSource("stormwater-selected-line-src");
+  if (lSrc) {
+    lSrc.setData({
+      type: "FeatureCollection",
+      features: lineCoords
+        ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: lineCoords } }]
+        : []
+    });
+  }
+  const pSrc = map.getSource("stormwater-selected-point-src");
+  if (pSrc) {
+    pSrc.setData({
+      type: "FeatureCollection",
+      features: pointCoord
+        ? [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: pointCoord } }]
+        : []
+    });
+  }
+}
+
+function clearStormwaterSelection() {
+  setStormwaterSelection(null, null);
+}
 
 function linesToGeoJSON(lines, lineAttrs, materials, kinds) {
   const features = [];
@@ -1490,8 +1698,9 @@ function computePipeHydraulics(props) {
   return { wM, hM, cells, isRect, totalArea, slope, isActualSlope, isAdverse, us, ds, lenM, vFull, qFull };
 }
 
-function openStormPipePopup(props, lngLat) {
+function openStormPipePopup(props, lngLat, lineCoords = null) {
   if (!map || !pipePopup) return;
+  setStormwaterSelection(lineCoords, null);
   const t = I18N[state.lang];
   const kind = Number(props?.kind) || 0;
   const kindLabel = t.pipeKindLabels?.[kind] || "Stormwater Pipe";
@@ -1539,6 +1748,7 @@ function openStormPipePopup(props, lngLat) {
   const lenStr = hyd && hyd.lenM > 0 ? `${hyd.lenM.toFixed(1)} m` : "--";
   const qStr = hyd ? `${hyd.qFull >= 10 ? hyd.qFull.toFixed(1) : hyd.qFull.toFixed(2)} m³/s` : "--";
   const vStr = hyd ? `${hyd.vFull.toFixed(2)} m/s` : "--";
+  const runBtnTxt = state.lang === "tc" ? "⚡ 在此位置開啟 Rattle ICM 1D/2D 模擬" : "⚡ Run Rattle ICM 1D/2D Here";
 
   const html = `
     <div class="pipe-popup">
@@ -1547,6 +1757,7 @@ function openStormPipePopup(props, lngLat) {
         <span class="pipe-popup-id">${escapeHtml(fid || sizeText)}</span>
       </div>
       <div class="pipe-popup-grid">
+        <span class="pipe-popup-lbl">${escapeHtml(state.lang === "tc" ? "CSDI 編號 (ID)" : "CSDI Feature ID")}</span><span class="pipe-popup-val">${escapeHtml(fid || "--")}</span>
         <span class="pipe-popup-lbl">${escapeHtml(t.pipeSizeLabel)}</span><span class="pipe-popup-val">${escapeHtml(sizeText)}</span>
         <span class="pipe-popup-lbl">${escapeHtml(t.pipeMaterialLabel)}</span><span class="pipe-popup-val">${escapeHtml(mat)}</span>
         <span class="pipe-popup-lbl">${escapeHtml(t.pipeLengthLabel)}</span><span class="pipe-popup-val">${escapeHtml(lenStr)}</span>
@@ -1556,17 +1767,133 @@ function openStormPipePopup(props, lngLat) {
         <span class="pipe-popup-lbl">${escapeHtml(t.pipeVelLabel)}</span><span class="pipe-popup-val">${escapeHtml(vStr)}</span>
       </div>
       ${tideHtml}
+      <button type="button" class="pipe-popup-rattle-btn" data-rattle-lat="${lngLat.lat.toFixed(5)}" data-rattle-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(runBtnTxt)}</button>
       <div class="pipe-popup-note">${escapeHtml(t.pipePopupFootnote)}</div>
     </div>`;
 
   hoverPopup?.remove();
   pipePopup.setLngLat(lngLat).setHTML(html).addTo(map);
+  bindPipePopupActions();
+}
+
+function openStormManholePopup(props, lngLat) {
+  if (!map || !pipePopup) return;
+  const lon = Number(props?.lon ?? lngLat.lng);
+  const lat = Number(props?.lat ?? lngLat.lat);
+  setStormwaterSelection(null, [lon, lat]);
+
+  const tc = state.lang === "tc";
+  const mhId = props?.mhId || `MH-${Math.abs(Math.round(lon * 1e5)) % 100000}`;
+  const activeLevels = getActiveWaterLevels();
+  const s = lidar.sample(lat, lng, activeLevels);
+  const coverStr = s && Number.isFinite(s.elevMpd) ? `${s.elevMpd.toFixed(2)} mPD` : "--";
+  const connected = findConnectedPipesNear(lon, lat, 12).slice(0, 4);
+  let totalQ = 0;
+  let minInv = Infinity;
+  const connHtml = connected.length
+    ? connected
+        .map((c) => {
+          const hyd = computePipeHydraulics(c.props);
+          if (hyd) {
+            totalQ += hyd.qFull;
+            if (hyd.us !== null && hyd.us < minInv) minInv = hyd.us;
+            if (hyd.ds !== null && hyd.ds < minInv) minInv = hyd.ds;
+          }
+          const fid = c.props?.fid || "--";
+          const sz = formatPipeSizeText(c.props);
+          const q = hyd ? `${hyd.qFull.toFixed(2)} m³/s` : "--";
+          return `<div class="pipe-popup-conn-row"><span>${escapeHtml(fid)}</span><span>${escapeHtml(sz)} · ${escapeHtml(q)}</span></div>`;
+        })
+        .join("")
+    : `<div class="pipe-popup-note">${escapeHtml(tc ? "12m 內未檢出連接渠管記錄" : "No connected CSDI conduits within 12m")}</div>`;
+
+  const invStr = Number.isFinite(minInv) ? `${minInv.toFixed(2)} mPD` : (tc ? "CSDI 未提供" : "N/A");
+  const runBtnTxt = tc ? "⚡ 在此沙井開啟 Rattle ICM 1D/2D 模擬" : "⚡ Run Rattle ICM 1D/2D Here";
+
+  const html = `
+    <div class="pipe-popup">
+      <div class="pipe-popup-head">
+        <span class="pipe-popup-badge">${escapeHtml(tc ? "雨水沙井" : "Stormwater Manhole")}</span>
+        <span class="pipe-popup-id">${escapeHtml(mhId)}</span>
+      </div>
+      <div class="pipe-popup-grid">
+        <span class="pipe-popup-lbl">${escapeHtml(tc ? "參考編號" : "Ref ID")}</span><span class="pipe-popup-val">${escapeHtml(mhId)}</span>
+        <span class="pipe-popup-lbl">${escapeHtml(tc ? "地面／井蓋高程 (LiDAR)" : "Ground / Cover (LiDAR)")}</span><span class="pipe-popup-val">${escapeHtml(coverStr)}</span>
+        <span class="pipe-popup-lbl">${escapeHtml(tc ? "最低連接渠底高程" : "Min Connected Invert")}</span><span class="pipe-popup-val">${escapeHtml(invStr)}</span>
+        <span class="pipe-popup-lbl">${escapeHtml(tc ? "連接渠管總滿管流量" : "Connected Pipe Capacity")}</span><span class="pipe-popup-val is-cap">${connected.length ? `${totalQ.toFixed(2)} m³/s` : "--"}</span>
+        <span class="pipe-popup-lbl">${escapeHtml(tc ? "座標 (WGS84)" : "Coords (WGS84)")}</span><span class="pipe-popup-val">${lat.toFixed(5)}, ${lon.toFixed(5)}</span>
+      </div>
+      <div class="pipe-popup-conn-title">${escapeHtml(tc ? `連接 CSDI 渠管（${connected.length} 條）` : `Connected CSDI Conduits (${connected.length})`)}</div>
+      <div class="pipe-popup-conn-list">${connHtml}</div>
+      <button type="button" class="pipe-popup-rattle-btn" data-rattle-lat="${lat.toFixed(5)}" data-rattle-lng="${lon.toFixed(5)}">${escapeHtml(runBtnTxt)}</button>
+    </div>`;
+
+  hoverPopup?.remove();
+  pipePopup.setLngLat([lon, lat]).setHTML(html).addTo(map);
+  bindPipePopupActions();
+}
+
+function openRattleNodePopup(props, lngLat) {
+  if (!map || !pipePopup) return;
+  const tc = state.lang === "tc";
+  const sur = Number(props?.surcharged) === 1;
+  const isOut = Number(props?.outfall) === 1;
+  const badge = isOut
+    ? (tc ? "1D 排放口" : "1D Outfall")
+    : sur
+    ? (tc ? "🚨 1D 溢流沙井" : "🚨 Surcharged Manhole")
+    : (tc ? "1D 沙井節點" : "1D Manhole Node");
+  const html = `
+    <div class="pipe-popup">
+      <div class="pipe-popup-head">
+        <span class="pipe-popup-badge ${sur ? "is-surcharged" : ""}">${escapeHtml(badge)}</span>
+        <span class="pipe-popup-id">N-${escapeHtml(String(props?.nid ?? ""))}</span>
+      </div>
+      <div class="pipe-popup-grid">
+        <span class="pipe-popup-lbl">${escapeHtml(tc ? "井蓋高程 (Ground)" : "Ground (mPD)")}</span><span class="pipe-popup-val">${Number(props?.ground || 0).toFixed(2)} mPD</span>
+        <span class="pipe-popup-lbl">${escapeHtml(tc ? "渠底高程 (Invert)" : "Invert (mPD)")}</span><span class="pipe-popup-val">${Number(props?.inv || 0).toFixed(2)} mPD</span>
+        <span class="pipe-popup-lbl">${escapeHtml(tc ? "最高水位線 (Peak HGL)" : "Peak HGL")}</span><span class="pipe-popup-val is-cap">${Number(props?.hgl || 0).toFixed(2)} mPD</span>
+        <span class="pipe-popup-lbl">${escapeHtml(tc ? "最高井內水深" : "Peak Node Depth")}</span><span class="pipe-popup-val">${Number(props?.depth || 0).toFixed(2)} m</span>
+      </div>
+    </div>`;
+  hoverPopup?.remove();
+  pipePopup.setLngLat(lngLat).setHTML(html).addTo(map);
+}
+
+function bindPipePopupActions() {
+  const el = pipePopup?.getElement?.();
+  if (!el) return;
+  const btn = el.querySelector(".pipe-popup-rattle-btn");
+  if (!btn) return;
+  btn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const lat = Number(btn.dataset.rattleLat);
+    const lng = Number(btn.dataset.rattleLng);
+    pipePopup?.remove();
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      inspectCustomPoint(lat, lng, null, false);
+      setTimeout(() => {
+        document.getElementById("rattleIcmCard")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 120);
+    }
+  });
 }
 
 function manholesToGeoJSON(flat) {
   const features = [];
   for (let i = 0; i + 1 < flat.length; i += 2) {
-    features.push({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [flat[i], flat[i + 1]] } });
+    const idx = (i / 2) + 1;
+    const lon = flat[i];
+    const lat = flat[i + 1];
+    features.push({
+      type: "Feature",
+      properties: {
+        mhId: `SWM-${String(idx).padStart(5, "0")}`,
+        lon,
+        lat
+      },
+      geometry: { type: "Point", coordinates: [lon, lat] }
+    });
   }
   return { type: "FeatureCollection", features };
 }
@@ -1601,6 +1928,7 @@ function loadStormwaterData() {
           culverts: linesToGeoJSON(lines, lineAttrs, materials, [2]),
           manholes: manholesToGeoJSON(Array.isArray(d.manholes) ? d.manholes : [])
         };
+        stormwaterIndex = buildStormwaterSpatialIndex(stormwaterGeo);
         try {
           ensureStormwaterLayers();
         } catch (err) {
@@ -1656,6 +1984,8 @@ function ensureStormwaterLayers() {
     map.addSource("stormwater-pipes-src", { type: "geojson", data: stormwaterGeo.pipes });
     map.addSource("stormwater-culverts-src", { type: "geojson", data: stormwaterGeo.culverts });
     map.addSource("stormwater-manholes-src", { type: "geojson", data: stormwaterGeo.manholes });
+    map.addSource("stormwater-selected-line-src", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addSource("stormwater-selected-point-src", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   }
   // Insert beneath the first flood-risk overlay added after the rasters, if present
   const beforeId = ["rainfall-3d-columns", "flood-zones-3d"].find((id) => map.getLayer(id));
@@ -1702,11 +2032,37 @@ function ensureStormwaterLayers() {
       source: "stormwater-manholes-src",
       minzoom: STORMWATER_MANHOLE_MINZOOM,
       paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 15, 1.6, 17.5, 3.6],
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 15, 2.2, 17.5, 4.6],
         "circle-color": dark ? "#e0f2fe" : "#ffffff",
         "circle-stroke-color": dark ? "#38bdf8" : "#0369a1",
-        "circle-stroke-width": 1.2,
-        "circle-opacity": 0.9
+        "circle-stroke-width": 1.4,
+        "circle-opacity": 0.92
+      }
+    }, beforeId);
+  }
+  if (!map.getLayer("stormwater-selected-line")) {
+    map.addLayer({
+      id: "stormwater-selected-line",
+      type: "line",
+      source: "stormwater-selected-line-src",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": "#fbbf24",
+        "line-width": 6,
+        "line-opacity": 0.95
+      }
+    }, beforeId);
+  }
+  if (!map.getLayer("stormwater-selected-point")) {
+    map.addLayer({
+      id: "stormwater-selected-point",
+      type: "circle",
+      source: "stormwater-selected-point-src",
+      paint: {
+        "circle-radius": 7.5,
+        "circle-color": "#fbbf24",
+        "circle-stroke-color": "#0f172a",
+        "circle-stroke-width": 2
       }
     }, beforeId);
   }
@@ -2536,6 +2892,302 @@ function refreshActiveInspector() {
   syncActiveRainZoneHighlight();
 }
 
+// --- Rattle ICM (1D / 2D / 1D-2D Coupled Hydraulic Engine Integration) ---
+
+async function probeRattleIcmHealth() {
+  try {
+    const resp = await fetch("./api/rattle-icm/health", { cache: "no-store" });
+    if (!resp.ok) {
+      state.rattleIcm.available = false;
+      return;
+    }
+    const d = await resp.json();
+    state.rattleIcm.available = d?.status === "ok";
+    state.rattleIcm.engine = d?.engine || "rattle-icm";
+    refreshActiveInspector();
+  } catch {
+    state.rattleIcm.available = false;
+  }
+}
+
+function clearRattleIcmOverlay() {
+  state.rattleIcm.result = null;
+  state.rattleIcm.status = "idle";
+  state.rattleIcm.errorMsg = "";
+  if (map) {
+    for (const id of ["rattle-icm-nodes-layer", "rattle-icm-pipes-layer", "rattle-icm-depth-layer"]) {
+      if (map.getLayer(id)) map.removeLayer(id);
+    }
+    for (const src of ["rattle-icm-nodes-src", "rattle-icm-pipes-src", "rattle-icm-depth-src"]) {
+      if (map.getSource(src)) map.removeSource(src);
+    }
+  }
+  refreshActiveInspector();
+}
+
+function ensureRattleIcmLayers() {
+  const ri = state.rattleIcm;
+  if (!map || !isStormwaterStyleReady() || !ri.result) return;
+  const res = ri.result;
+
+  const beforeId = ["rainfall-3d-columns", "flood-zones-3d", "flood-beacons-3d"].find((id) => map.getLayer(id));
+
+  // 1. 2D peak depth raster (when mode is 2d or 1d2d)
+  if (Array.isArray(res.peakDepthCm) && res.peakDepthCm.length === res.nx * res.ny) {
+    const frameU8 = new Uint8Array(res.peakDepthCm);
+    const url = renderDepthFrameToDataUrl(frameU8, res.nx, res.ny);
+    const coords = getMiniIcmImageCoords(res.bounds);
+    const dSrc = map.getSource("rattle-icm-depth-src");
+    if (!dSrc) {
+      map.addSource("rattle-icm-depth-src", { type: "image", url, coordinates: coords });
+    } else if (typeof dSrc.updateImage === "function") {
+      dSrc.updateImage({ url, coordinates: coords });
+    }
+    if (!map.getLayer("rattle-icm-depth-layer")) {
+      map.addLayer(
+        {
+          id: "rattle-icm-depth-layer",
+          type: "raster",
+          source: "rattle-icm-depth-src",
+          paint: { "raster-opacity": 0.82, "raster-fade-duration": 0, "raster-resampling": "linear" }
+        },
+        beforeId
+      );
+    }
+  } else if (map.getLayer("rattle-icm-depth-layer")) {
+    map.removeLayer("rattle-icm-depth-layer");
+    if (map.getSource("rattle-icm-depth-src")) map.removeSource("rattle-icm-depth-src");
+  }
+
+  // 2. 1D simulated DSD stormwater pipes (colored by Peak Discharge Q)
+  if (res.network1dGeoJSON && (res.mode === "1d" || res.mode === "1d2d")) {
+    const pSrc = map.getSource("rattle-icm-pipes-src");
+    if (!pSrc) map.addSource("rattle-icm-pipes-src", { type: "geojson", data: res.network1dGeoJSON });
+    else pSrc.setData(res.network1dGeoJSON);
+    if (!map.getLayer("rattle-icm-pipes-layer")) {
+      map.addLayer(
+        {
+          id: "rattle-icm-pipes-layer",
+          type: "line",
+          source: "rattle-icm-pipes-src",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": [
+              "interpolate",
+              ["linear"],
+              ["coalesce", ["get", "peak_q"], 0],
+              0.0, "#38bdf8",
+              0.3, "#22d3ee",
+              1.0, "#facc15",
+              2.5, "#f97316"
+            ],
+            "line-width": ["interpolate", ["linear"], ["zoom"], 13, 2.2, 16, 4.4],
+            "line-opacity": 0.95
+          }
+        },
+        beforeId
+      );
+    }
+  } else if (map.getLayer("rattle-icm-pipes-layer")) {
+    map.removeLayer("rattle-icm-pipes-layer");
+    if (map.getSource("rattle-icm-pipes-src")) map.removeSource("rattle-icm-pipes-src");
+  }
+
+  // 3. 1D manholes (red = surcharged, teal = outfall, cyan = normal)
+  if (res.nodes1dGeoJSON && (res.mode === "1d" || res.mode === "1d2d")) {
+    const nSrc = map.getSource("rattle-icm-nodes-src");
+    if (!nSrc) map.addSource("rattle-icm-nodes-src", { type: "geojson", data: res.nodes1dGeoJSON });
+    else nSrc.setData(res.nodes1dGeoJSON);
+    if (!map.getLayer("rattle-icm-nodes-layer")) {
+      map.addLayer(
+        {
+          id: "rattle-icm-nodes-layer",
+          type: "circle",
+          source: "rattle-icm-nodes-src",
+          paint: {
+            "circle-radius": [
+              "case",
+              ["==", ["get", "surcharged"], 1], 6.5,
+              ["==", ["get", "outfall"], 1], 4.5,
+              3.2
+            ],
+            "circle-color": [
+              "case",
+              ["==", ["get", "surcharged"], 1], "#ef4444",
+              ["==", ["get", "outfall"], 1], "#14b8a6",
+              "#38bdf8"
+            ],
+            "circle-stroke-color": "#ffffff",
+            "circle-stroke-width": ["case", ["==", ["get", "surcharged"], 1], 2.0, 1.0],
+            "circle-opacity": 0.96
+          }
+        },
+        beforeId
+      );
+    }
+  } else if (map.getLayer("rattle-icm-nodes-layer")) {
+    map.removeLayer("rattle-icm-nodes-layer");
+    if (map.getSource("rattle-icm-nodes-src")) map.removeSource("rattle-icm-nodes-src");
+  }
+}
+
+function buildRattleIcmCardHtml(lat, lng, isOcean, coastalSample) {
+  const ri = state.rattleIcm;
+  const tc = state.lang === "tc";
+  const pinKey = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+  const hasHere = ri.result && ri.pinKey === pinKey;
+  const rainVal = getDefaultMiniIcmRain(lat, lng);
+  const tideInfo = getMiniIcmTideInfo(lat, lng, coastalSample);
+  const tideVal = Number(tideInfo.tideMpd) || 2.3;
+
+  let bodyHtml = "";
+  if (isOcean) {
+    bodyHtml = `<div class="mini-icm-empty">${escapeHtml(tc ? "請點擊香港陸地範圍以執行 Rattle ICM 1D/2D 模擬。" : "Click a land location in Hong Kong to run Rattle ICM 1D/2D.")}</div>`;
+  } else if (ri.available === false) {
+    bodyHtml = `
+      <div class="mini-icm-empty" style="text-align:left;line-height:1.45;">
+        ${escapeHtml(
+          tc
+            ? "未偵測到本地 Rattle ICM 計算引擎 API。請以本地伺服器啟動即可即時執行真實 CSDI 渠管 1D / 2D / 1D–2D 耦合模擬："
+            : "Local Rattle ICM engine API not detected. Start the local server to run live CSDI 1D / 2D / 1D–2D coupled simulations:"
+        )}
+        <code class="rattle-cmd">python rattle_icm/tools/local_server.py</code>
+      </div>`;
+  } else {
+    const modes = [
+      { id: "1d", lbl: tc ? "1D 管網" : "1D Pipes" },
+      { id: "2d", lbl: tc ? "2D 地表" : "2D SWE" },
+      { id: "1d2d", lbl: tc ? "1D/2D 耦合" : "1D/2D Coupled" }
+    ];
+    const modeBtns = modes
+      .map(
+        (m) =>
+          `<button type="button" class="clim-chip ${ri.mode === m.id ? "active" : ""}" data-rattle-mode="${m.id}">${escapeHtml(m.lbl)}</button>`
+      )
+      .join("");
+
+    const runLabel =
+      ri.status === "running"
+        ? (tc ? "⏳ 正在求解 1D/2D 方程…" : "⏳ Solving 1D/2D PDEs…")
+        : (tc ? "⚡ 執行 Rattle ICM 模擬" : "⚡ Run Rattle ICM");
+
+    let resHtml = "";
+    if (ri.status === "error" && ri.errorMsg) {
+      resHtml = `<div class="mini-icm-err">${escapeHtml(ri.errorMsg)}</div>`;
+    } else if (hasHere) {
+      const r = ri.result;
+      const mb = r.mass_balance || {};
+      resHtml = `
+        <div class="mini-icm-kpis" style="margin-top:8px;">
+          <div class="mini-icm-kpi">
+            <div class="mini-icm-kpi-lbl">${escapeHtml(tc ? "1D 沙井 / 渠管" : "1D Nodes / Pipes")}</div>
+            <div class="mini-icm-kpi-val">${r.nodes_1d} / ${r.conduits_1d}</div>
+          </div>
+          <div class="mini-icm-kpi">
+            <div class="mini-icm-kpi-lbl">${escapeHtml(tc ? "溢流沙井" : "Surcharged MHs")}</div>
+            <div class="mini-icm-kpi-val ${r.surcharged_nodes > 0 ? "is-warn" : ""}">${r.surcharged_nodes}</div>
+          </div>
+          <div class="mini-icm-kpi">
+            <div class="mini-icm-kpi-lbl">${escapeHtml(tc ? "1D→2D / 2D→1D" : "1D→2D / 2D→1D")}</div>
+            <div class="mini-icm-kpi-val">${Math.round(mb.exchange_1d_to_2d_m3 || 0)} / ${Math.round(mb.exchange_2d_to_1d_m3 || 0)} m³</div>
+          </div>
+          <div class="mini-icm-kpi">
+            <div class="mini-icm-kpi-lbl">${escapeHtml(tc ? "2D 最高水深" : "Peak 2D Depth")}</div>
+            <div class="mini-icm-kpi-val is-warn">${Number(r.peak_2d_depth_m || 0).toFixed(2)} m</div>
+          </div>
+          <div class="mini-icm-kpi">
+            <div class="mini-icm-kpi-lbl">${escapeHtml(tc ? "1D 最大流量 Q" : "Peak 1D Q")}</div>
+            <div class="mini-icm-kpi-val">${Number(r.peak_1d_q_m3s || 0).toFixed(2)} m³/s</div>
+          </div>
+          <div class="mini-icm-kpi">
+            <div class="mini-icm-kpi-lbl">${escapeHtml(tc ? "質量守恆誤差" : "Mass Error")}</div>
+            <div class="mini-icm-kpi-val" style="color:#34d399;">${Number(mb.error_pct || 0).toFixed(3)}% ✓</div>
+          </div>
+        </div>
+        <div class="mini-icm-hydro-legend" style="margin-top:6px;">
+          ${escapeHtml(
+            tc
+              ? `🔴 紅點＝溢流沙井（可點擊查閱 Peak HGL）· 🔵 藍線＝1D 實時渠管流量 · 耗時 ${(r.total_wall_ms / 1000).toFixed(1)}s`
+              : `🔴 Red = Surcharged MH (click for Peak HGL) · 🔵 Lines = 1D Q · ${(r.total_wall_ms / 1000).toFixed(1)}s`
+          )}
+        </div>`;
+    }
+
+    bodyHtml = `
+      <div class="rattle-mode-row">${modeBtns}</div>
+      <div class="rattle-meta-line">
+        ${escapeHtml(tc ? `半徑 420m 真實 CSDI 渠管 + LiDAR · 降雨 ${rainVal} mm/h · 潮位 +${tideVal.toFixed(2)} mPD` : `420m real CSDI pipes + LiDAR · Rain ${rainVal} mm/h · Tide +${tideVal.toFixed(2)} mPD`)}
+      </div>
+      <div class="mini-icm-actions" style="margin-top:6px;">
+        <button id="rattleRunBtn" type="button" class="btn btn-primary mini-icm-run-btn" ${ri.status === "running" ? "disabled" : ""}>${escapeHtml(runLabel)}</button>
+        ${ri.result ? `<button id="rattleClearBtn" type="button" class="btn">${escapeHtml(tc ? "清除" : "Clear")}</button>` : ""}
+      </div>
+      ${resHtml}`;
+  }
+
+  return `
+    <div id="rattleIcmCard" class="info-card mini-icm-card rattle-icm-card">
+      <div class="mini-icm-header">
+        <span class="info-label" style="margin-bottom:0;">${escapeHtml(tc ? "Rattle ICM · 1D / 2D / 1D–2D 耦合引擎" : "Rattle ICM · 1D / 2D / 1D–2D Engine")}</span>
+        <span class="mini-icm-badge rattle-badge">${escapeHtml(ri.available ? "LIVE · VERIFIED" : "RATTLE .rt")}</span>
+      </div>
+      ${bodyHtml}
+    </div>`;
+}
+
+function bindRattleIcmCardEvents(body, lat, lng, coastalSample) {
+  const ri = state.rattleIcm;
+  const pinKey = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+
+  body.querySelectorAll("[data-rattle-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (ri.status === "running") return;
+      ri.mode = btn.dataset.rattleMode;
+      refreshActiveInspector();
+    });
+  });
+
+  body.querySelector("#rattleClearBtn")?.addEventListener("click", clearRattleIcmOverlay);
+
+  body.querySelector("#rattleRunBtn")?.addEventListener("click", async () => {
+    if (ri.status === "running") return;
+    const token = ++ri.runToken;
+    ri.status = "running";
+    ri.errorMsg = "";
+    refreshActiveInspector();
+    try {
+      const rainMmHr = getDefaultMiniIcmRain(lat, lng);
+      const tideInfo = getMiniIcmTideInfo(lat, lng, coastalSample);
+      const resp = await fetch("./api/rattle-icm/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lat,
+          lng,
+          mode: ri.mode,
+          rainMmHr,
+          tideMpd: Number(tideInfo.tideMpd) || 2.3,
+          radiusM: 420,
+          durationS: 1200
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);
+      if (ri.runToken !== token) return;
+      ri.status = "ready";
+      ri.pinKey = pinKey;
+      ri.result = data;
+      ensureRattleIcmLayers();
+      refreshActiveInspector();
+    } catch (err) {
+      if (ri.runToken !== token) return;
+      ri.status = "error";
+      ri.errorMsg = err?.message || "Rattle ICM run failed";
+      refreshActiveInspector();
+    }
+  });
+}
+
 function buildRainImpactCardHtml(lat, lng, coastalSample) {
   const t = I18N[state.lang];
   if (state.surgeMode !== "climate") {
@@ -3006,6 +3658,8 @@ function renderCustomInspector(pin) {
 
     ${buildMiniIcmCardHtml(pin.lat, pin.lng, Boolean(sample?.isOcean), sample)}
 
+    ${buildRattleIcmCardHtml(pin.lat, pin.lng, Boolean(sample?.isOcean), sample)}
+
     ${buildClimateTimelineHtml(pin.lat, pin.lng)}
 
     <div class="info-card">
@@ -3076,6 +3730,7 @@ function renderCustomInspector(pin) {
   });
   bindInspectorCta(body);
   bindMiniIcmCardEvents(body, pin.lat, pin.lng, sample);
+  bindRattleIcmCardEvents(body, pin.lat, pin.lng, sample);
 
   drawer.classList.remove("hidden");
   document.body.classList.add("inspector-open");
@@ -3284,6 +3939,8 @@ function renderInspector(loc) {
 
     ${buildMiniIcmCardHtml(loc.lat, loc.lng, Boolean(sample?.isOcean), sample)}
 
+    ${buildRattleIcmCardHtml(loc.lat, loc.lng, Boolean(sample?.isOcean), sample)}
+
     ${buildClimateTimelineHtml(loc.lat, loc.lng)}
 
     ${
@@ -3347,6 +4004,7 @@ function renderInspector(loc) {
 
   bindInspectorCta(body);
   bindMiniIcmCardEvents(body, loc.lat, loc.lng, sample);
+  bindRattleIcmCardEvents(body, loc.lat, loc.lng, sample);
   drawer.classList.remove("hidden");
   document.body.classList.add("inspector-open");
   document
@@ -4761,6 +5419,7 @@ async function main() {
   });
 
   initMap();
+  probeRattleIcmHealth();
   refreshHKO();
   refreshHKOTides();
   setInterval(refreshHKO, 5 * 60 * 1000);

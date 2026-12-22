@@ -1,0 +1,127 @@
+// Rattle ICM verified kernel: structural topology and exact volume-conservation guards,
+// written in plain Rattle (`.rt`) with AnTT `requires` / `ensures` contracts.
+//
+// Building `//kernel` proves every contract below holds for every possible input:
+// - `pipes_valid`: every 1D conduit connects two distinct valid node indices (< node_count).
+// - `mesh_in_range`: every 2D TIN triangle names three distinct valid vertex indices (< vertex_count).
+// - `couplings_valid`: every 1D-2D manhole coupling names a valid 1D node (< node_count) and
+//   valid 2D cell (< cell_count), and binds each 1D manhole at most once (no double exchange).
+// - `transfer_conserved`: discrete millilitre volume transfer between a 1D manhole and its
+//   coupled 2D cell strictly conserves total water volume (`v1_new + v2_new == v1_old + v2_old`)
+//   with non-negative storage on both sides.
+
+#![targets("x86_64-linux")]
+
+ghost { from std.List use Nodup };
+
+// ------------------------------------------------------------------------------------------------
+// 1D Pipe Network Topology
+
+/// Whether every 1D conduit `[us, ds]` connects two distinct valid node indices below `node_count`.
+#[total]
+pub fn pipes_valid(pipes: &[[u32; 2]], node_count: u32) -> bool
+    ensures { result ≡ true ↔ specs.PipesValid node_count pipes.now }
+{
+    for p in pipes {
+        if p[0] >= node_count || p[1] >= node_count || p[0] == p[1] {
+            return false;
+        }
+    }
+    true
+}
+
+// ------------------------------------------------------------------------------------------------
+// 2D Unstructured Triangular Mesh Topology
+
+/// Whether every 2D triangle `[a, b, c]` names three distinct vertices below `vertex_count`.
+#[total]
+pub fn mesh_in_range(tris: &[[u32; 3]], vertex_count: u32) -> bool
+    ensures { result ≡ true ↔ specs.MeshInRange vertex_count tris.now }
+{
+    for t in tris {
+        if t[0] >= vertex_count
+            || t[1] >= vertex_count
+            || t[2] >= vertex_count
+            || t[0] == t[1]
+            || t[1] == t[2]
+            || t[2] == t[0]
+        {
+            return false;
+        }
+    }
+    true
+}
+
+// ------------------------------------------------------------------------------------------------
+// 1D-2D Coupling Topology
+
+/// Extracts the 1D node index from each `[node_id, cell_id]` coupling pair.
+#[total]
+pub fn link_nodes(links: &[[u32; 2]]) -> Vec<u32>
+    ensures { result ≡ specs.link_nodes links.now }
+{
+    let mut out = Vec::new();
+    for l in links {
+        out.push(l[0]);
+    }
+    out
+}
+
+/// Whether every coupling `[node_id, cell_id]` refers to an in-bounds 1D node and 2D cell.
+#[total]
+pub fn couplings_in_range(links: &[[u32; 2]], node_count: u32, cell_count: u32) -> bool
+    ensures { result ≡ true ↔ specs.CouplingsInRange node_count cell_count links.now }
+{
+    for l in links {
+        if l[0] >= node_count || l[1] >= cell_count {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether all 1D-2D couplings are in range and bind each 1D manhole at most once.
+/// Prevents double-counting water exchange on any single manhole during a timestep.
+#[total]
+pub fn couplings_valid(links: &[[u32; 2]], node_count: u32, cell_count: u32) -> bool
+    ensures { result ≡ true → specs.CouplingsValid node_count cell_count links.now }
+{
+    if !couplings_in_range(links, node_count, cell_count) {
+        return false;
+    }
+    let mut nodes = link_nodes(links);
+    nodes.sort_unstable();
+    let mut i = 1;
+    while i < nodes.len() {
+        if nodes[i - 1] == nodes[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+// ------------------------------------------------------------------------------------------------
+// Exact Discrete 1D-2D Mass Conservation Ledger
+
+/// Transfers up to `delta` discrete volume units (e.g. millilitres) between a 1D manhole (`v1`)
+/// and a coupled 2D surface cell (`v2`).
+///
+/// - When `to_2d` is `true`, water surcharges from 1D to 2D, capped at `v1` so 1D storage never
+///   underflows.
+/// - When `to_2d` is `false`, surface water drains from 2D to 1D, capped at `v2` so 2D depth never
+///   underflows.
+/// - The postcondition proves exact conservation: `v1_new + v2_new == v1 + v2`.
+#[total]
+pub fn transfer_conserved(v1: u64, v2: u64, delta: u64, to_2d: bool) -> (u64, u64)
+    requires { v1 + v2 ≤ 18446744073709551615 }
+    ensures { result.0 + result.1 ≡ v1 + v2 }
+{
+    if to_2d {
+        let moved = if delta < v1 { delta } else { v1 };
+        (v1 - moved, v2 + moved)
+    } else {
+        let moved = if delta < v2 { delta } else { v2 };
+        (v1 + moved, v2 - moved)
+    }
+}

@@ -1,0 +1,691 @@
+// 2D Shallow-Water Equations (SWE) Solvers:
+// 1. Structured Staggered-Grid Bates et al. (2010) Local-Inertial Solver
+//    (matches HK-Flood-3D MiniICM directly on LandsD LiDAR DTM grids, with wetting & drying,
+//    positive-depth flux limiter, bidirectional coastal surge, and flood hazard h*(v+0.5)).
+// 2. Unstructured TIN Finite-Volume Method (FVM) with HLLC Approximate Riemann Solver
+//    (for QGIS / Triangle / Gmsh unstructured triangular meshes around HK streets & buildings).
+
+use crate::at::{At, AtMut};
+use crate::conv::{Strict, ToF64, ToUsize};
+use crate::hydrology::scs_cn_runoff_mm;
+use crate::model::{Grid2D, Mesh2D, G};
+use crate::real::{rl, Real};
+
+// ================================================================================================
+// Part A: Structured Staggered-Grid 2D Solver (Bates et al. 2010)
+// ================================================================================================
+
+#[derive(Drop)]
+pub struct State2DGrid {
+    pub h: Vec<Real>,
+    pub qx: Vec<Real>, // ny * (nx + 1)
+    pub qy: Vec<Real>, // (ny + 1) * nx
+    pub max_h: Vec<Real>,
+    pub max_spd: Vec<Real>,
+    pub max_haz: Vec<Real>,
+    pub h_max_global: Real,
+    pub cum_rain_mm: Real,
+    pub vol_rain_in_m3: Real,
+    pub vol_coastal_in_m3: Real,
+    pub vol_bound_out_m3: Real,
+}
+
+impl State2DGrid {
+    pub fn init(grid: &Grid2D, tide_mpd: Real, h_min: Real) -> State2DGrid {
+        let n = grid.nx.times(grid.ny);
+        let nx_faces = grid.ny.times(grid.nx.plus(1));
+        let ny_faces = grid.ny.plus(1).times(grid.nx);
+
+        let mut h = Vec::with_capacity(n);
+        let mut max_h = Vec::with_capacity(n);
+        let mut max_spd = Vec::with_capacity(n);
+        let mut max_haz = Vec::with_capacity(n);
+        let mut h_max_global = rl(0.05);
+
+        let mut i = 0;
+        while i < n {
+            let mut h0 = Real::ZERO;
+            // Hydrostatic initialization for coastal cells below tide that touch ocean
+            if *grid.active.at(i) != 0 && tide_mpd.get() > 0.0 {
+                let z_i = *grid.z.at(i);
+                if z_i.get() < tide_mpd.get() - h_min.get() && touches_ocean(grid, i) {
+                    h0 = tide_mpd - z_i;
+                    if h0.get() > h_max_global.get() {
+                        h_max_global = h0;
+                    }
+                }
+            }
+            h.push(h0);
+            max_h.push(h0);
+            max_spd.push(Real::ZERO);
+            max_haz.push(Real::ZERO);
+            i += 1;
+        }
+
+        let mut qx = Vec::with_capacity(nx_faces);
+        let mut fx = 0;
+        while fx < nx_faces {
+            qx.push(Real::ZERO);
+            fx += 1;
+        }
+        let mut qy = Vec::with_capacity(ny_faces);
+        let mut fy = 0;
+        while fy < ny_faces {
+            qy.push(Real::ZERO);
+            fy += 1;
+        }
+
+        State2DGrid {
+            h,
+            qx,
+            qy,
+            max_h,
+            max_spd,
+            max_haz,
+            h_max_global,
+            cum_rain_mm: Real::ZERO,
+            vol_rain_in_m3: Real::ZERO,
+            vol_coastal_in_m3: Real::ZERO,
+            vol_bound_out_m3: Real::ZERO,
+        }
+    }
+
+    pub fn total_storage_m3(&self, grid: &Grid2D) -> Real {
+        let area = grid.dx * grid.dy;
+        let mut sum = Real::ZERO;
+        let mut i = 0;
+        while i < self.h.len() {
+            if *grid.active.at(i) != 0 {
+                sum += (*self.h.at(i)) * area;
+            }
+            i += 1;
+        }
+        sum
+    }
+
+    pub fn cfl_dt(&self, grid: &Grid2D, cfl: Real, dt_min: Real, dt_max: Real) -> Real {
+        let min_d = grid.dx.min(grid.dy).max(rl(0.5));
+        let c_wave = (G * self.h_max_global.max(rl(0.05))).sqrt();
+        let dt = (cfl * min_d) / c_wave.max(rl(0.1));
+        dt.clamp(dt_min, dt_max)
+    }
+
+    /// Advances the structured 2D SWE state by `dt` seconds.
+    pub fn step(
+        &mut self,
+        grid: &Grid2D,
+        dt: Real,
+        rain_mm_hr: Real,
+        tide_mpd: Real,
+        h_min: Real,
+        apply_rain: bool,
+    ) {
+        let nx = grid.nx;
+        let ny = grid.ny;
+        let dx = grid.dx;
+        let dy = grid.dy;
+        let cell_area = dx * dy;
+        let x_stride = nx.plus(1);
+        let cb_out = rl(0.5) * G.sqrt();
+        let cb_in = rl(0.45) * G.sqrt();
+
+        // 1. Direct 2D rainfall (urban runoff coeff 0.85, IL 1mm; rural SCS-CN 72)
+        if apply_rain && rain_mm_hr.get() > 0.0 {
+            let dt_hr = dt / 3600.0;
+            let prev_cum = self.cum_rain_mm;
+            self.cum_rain_mm += rain_mm_hr * dt_hr;
+            let excess_urb_mm = (self.cum_rain_mm - 1.0).max(Real::ZERO)
+                - (prev_cum - 1.0).max(Real::ZERO);
+            let dh_urb = excess_urb_mm * 0.85 * 1e-3;
+            let q_rur_prev = scs_cn_runoff_mm(prev_cum, rl(72.0), rl(0.05));
+            let q_rur_new = scs_cn_runoff_mm(self.cum_rain_mm, rl(72.0), rl(0.05));
+            let dh_rur = (q_rur_new - q_rur_prev).max(Real::ZERO) * 1e-3;
+
+            let mut i = 0;
+            while i < self.h.len() {
+                if *grid.active.at(i) != 0 {
+                    let dh = if *grid.is_rural.at(i) != 0 { dh_rur } else { dh_urb };
+                    if dh.get() > 0.0 {
+                        *self.h.at_mut(i) += dh;
+                        self.vol_rain_in_m3 += dh * cell_area;
+                    }
+                }
+                i += 1;
+            }
+        }
+
+        // 2. X-direction face fluxes
+        let mut r = 0;
+        while r < ny {
+            let c_off = r.times(nx);
+            let f_off = r.times(x_stride);
+            let mut c = 1;
+            while c < nx {
+                let f = f_off.plus(c);
+                let i_l = c_off.plus(c.minus(1));
+                let i_r = c_off.plus(c);
+                let act_l = *grid.active.at(i_l) != 0;
+                let act_r = *grid.active.at(i_r) != 0;
+                if act_l && act_r {
+                    let z_l = *grid.z.at(i_l);
+                    let z_r = *grid.z.at(i_r);
+                    let eta_l = z_l + (*self.h.at(i_l));
+                    let eta_r = z_r + (*self.h.at(i_r));
+                    let hflow = eta_l.max(eta_r) - z_l.max(z_r);
+                    if hflow.get() > h_min.get() {
+                        let nm = ((*grid.manning_n.at(i_l)) + (*grid.manning_n.at(i_r))) * 0.5;
+                        let q_old = *self.qx.at(f);
+                        let denom = Real::ONE
+                            + (G * dt * nm * nm * q_old.abs()) / hflow.powf(rl(7.0 / 3.0));
+                        let q_cap = rl(1.2) * hflow * (G * hflow).sqrt();
+                        let q_new = ((q_old + G * dt * hflow * ((eta_l - eta_r) / dx)) / denom)
+                            .clamp(-q_cap, q_cap);
+                        *self.qx.at_mut(f) = q_new;
+                    } else {
+                        *self.qx.at_mut(f) = Real::ZERO;
+                    }
+                } else if act_l && *grid.is_ocean.at(i_r) != 0 {
+                    *self.qx.at_mut(f) = coastal_face_flux(
+                        *grid.z.at(i_l), *self.h.at(i_l), tide_mpd, h_min, cb_out, cb_in, true,
+                    );
+                } else if *grid.is_ocean.at(i_l) != 0 && act_r {
+                    *self.qx.at_mut(f) = coastal_face_flux(
+                        *grid.z.at(i_r), *self.h.at(i_r), tide_mpd, h_min, cb_out, cb_in, false,
+                    );
+                } else {
+                    *self.qx.at_mut(f) = Real::ZERO;
+                }
+                c += 1;
+            }
+            // Domain perimeter X outfall boundaries (respecting tide tailwater)
+            let left_idx = c_off;
+            *self.qx.at_mut(f_off) = if *grid.active.at(left_idx) != 0 {
+                let head = (*grid.z.at(left_idx)) + (*self.h.at(left_idx))
+                    - (*grid.z.at(left_idx)).max(tide_mpd);
+                if self.h.at(left_idx).get() > h_min.get() && head.get() > h_min.get() {
+                    -cb_out * head.powf(rl(1.5))
+                } else {
+                    Real::ZERO
+                }
+            } else {
+                Real::ZERO
+            };
+            let right_idx = c_off.plus(nx.minus(1));
+            *self.qx.at_mut(f_off.plus(nx)) = if *grid.active.at(right_idx) != 0 {
+                let head = (*grid.z.at(right_idx)) + (*self.h.at(right_idx))
+                    - (*grid.z.at(right_idx)).max(tide_mpd);
+                if self.h.at(right_idx).get() > h_min.get() && head.get() > h_min.get() {
+                    cb_out * head.powf(rl(1.5))
+                } else {
+                    Real::ZERO
+                }
+            } else {
+                Real::ZERO
+            };
+            r += 1;
+        }
+
+        // 3. Y-direction face fluxes
+        let mut r2 = 1;
+        while r2 < ny {
+            let t_off = r2.minus(1).times(nx);
+            let b_off = r2.times(nx);
+            let mut c2 = 0;
+            while c2 < nx {
+                let f = b_off.plus(c2);
+                let i_t = t_off.plus(c2);
+                let i_b = b_off.plus(c2);
+                let act_t = *grid.active.at(i_t) != 0;
+                let act_b = *grid.active.at(i_b) != 0;
+                if act_t && act_b {
+                    let z_t = *grid.z.at(i_t);
+                    let z_b = *grid.z.at(i_b);
+                    let eta_t = z_t + (*self.h.at(i_t));
+                    let eta_b = z_b + (*self.h.at(i_b));
+                    let hflow = eta_t.max(eta_b) - z_t.max(z_b);
+                    if hflow.get() > h_min.get() {
+                        let nm = ((*grid.manning_n.at(i_t)) + (*grid.manning_n.at(i_b))) * 0.5;
+                        let q_old = *self.qy.at(f);
+                        let denom = Real::ONE
+                            + (G * dt * nm * nm * q_old.abs()) / hflow.powf(rl(7.0 / 3.0));
+                        let q_cap = rl(1.2) * hflow * (G * hflow).sqrt();
+                        let q_new = ((q_old + G * dt * hflow * ((eta_t - eta_b) / dy)) / denom)
+                            .clamp(-q_cap, q_cap);
+                        *self.qy.at_mut(f) = q_new;
+                    } else {
+                        *self.qy.at_mut(f) = Real::ZERO;
+                    }
+                } else if act_t && *grid.is_ocean.at(i_b) != 0 {
+                    *self.qy.at_mut(f) = coastal_face_flux(
+                        *grid.z.at(i_t), *self.h.at(i_t), tide_mpd, h_min, cb_out, cb_in, true,
+                    );
+                } else if *grid.is_ocean.at(i_t) != 0 && act_b {
+                    *self.qy.at_mut(f) = coastal_face_flux(
+                        *grid.z.at(i_b), *self.h.at(i_b), tide_mpd, h_min, cb_out, cb_in, false,
+                    );
+                } else {
+                    *self.qy.at_mut(f) = Real::ZERO;
+                }
+                c2 += 1;
+            }
+            r2 += 1;
+        }
+        // Perimeter Y boundaries
+        let mut c3 = 0;
+        while c3 < nx {
+            *self.qy.at_mut(c3) = if *grid.active.at(c3) != 0 {
+                let head = (*grid.z.at(c3)) + (*self.h.at(c3)) - (*grid.z.at(c3)).max(tide_mpd);
+                if self.h.at(c3).get() > h_min.get() && head.get() > h_min.get() {
+                    -cb_out * head.powf(rl(1.5))
+                } else {
+                    Real::ZERO
+                }
+            } else {
+                Real::ZERO
+            };
+            let bot_idx = ny.minus(1).times(nx).plus(c3);
+            let bot_f = ny.times(nx).plus(c3);
+            *self.qy.at_mut(bot_f) = if *grid.active.at(bot_idx) != 0 {
+                let head = (*grid.z.at(bot_idx)) + (*self.h.at(bot_idx))
+                    - (*grid.z.at(bot_idx)).max(tide_mpd);
+                if self.h.at(bot_idx).get() > h_min.get() && head.get() > h_min.get() {
+                    cb_out * head.powf(rl(1.5))
+                } else {
+                    Real::ZERO
+                }
+            } else {
+                Real::ZERO
+            };
+            c3 += 1;
+        }
+
+        // 4. Positive-depth cell flux limiter (guarantees h >= 0 & exact volume conservation)
+        let inv_dx = Real::ONE / dx;
+        let inv_dy = Real::ONE / dy;
+        let mut r4 = 0;
+        while r4 < ny {
+            let c_off = r4.times(nx);
+            let fx_off = r4.times(x_stride);
+            let fy_top = r4.times(nx);
+            let fy_bot = r4.plus(1).times(nx);
+            let mut c4 = 0;
+            while c4 < nx {
+                let i = c_off.plus(c4);
+                if *grid.active.at(i) != 0 {
+                    let qxp = *self.qx.at(fx_off.plus(c4).plus(1));
+                    let qxm = *self.qx.at(fx_off.plus(c4));
+                    let qyp = *self.qy.at(fy_bot.plus(c4));
+                    let qym = *self.qy.at(fy_top.plus(c4));
+                    let out_rate = qxp.max(Real::ZERO) * inv_dx
+                        + (-qxm).max(Real::ZERO) * inv_dx
+                        + qyp.max(Real::ZERO) * inv_dy
+                        + (-qym).max(Real::ZERO) * inv_dy;
+                    let max_rate = (*self.h.at(i)) / dt.max(rl(1e-6));
+                    if out_rate.get() > max_rate.get() && out_rate.get() > 1e-12 {
+                        let s = max_rate / out_rate;
+                        if qxp.get() > 0.0 { *self.qx.at_mut(fx_off.plus(c4).plus(1)) *= s; }
+                        if qxm.get() < 0.0 { *self.qx.at_mut(fx_off.plus(c4)) *= s; }
+                        if qyp.get() > 0.0 { *self.qy.at_mut(fy_bot.plus(c4)) *= s; }
+                        if qym.get() < 0.0 { *self.qy.at_mut(fy_top.plus(c4)) *= s; }
+                    }
+                }
+                c4 += 1;
+            }
+            r4 += 1;
+        }
+
+        // 5. Track boundary & coastal fluxes, then update cell depths & hazard metrics
+        let mut r5 = 0;
+        while r5 < ny {
+            let fx_off = r5.times(x_stride);
+            let ql = *self.qx.at(fx_off);
+            if ql.get() < 0.0 { self.vol_bound_out_m3 += (-ql) * dy * dt; }
+            let qr = *self.qx.at(fx_off.plus(nx));
+            if qr.get() > 0.0 { self.vol_bound_out_m3 += qr * dy * dt; }
+            let c_off = r5.times(nx);
+            let mut c5 = 1;
+            while c5 < nx {
+                let i_l = c_off.plus(c5.minus(1));
+                let i_r = c_off.plus(c5);
+                let qv = *self.qx.at(fx_off.plus(c5));
+                if *grid.active.at(i_l) != 0 && *grid.is_ocean.at(i_r) != 0 {
+                    if qv.get() > 0.0 { self.vol_bound_out_m3 += qv * dy * dt; }
+                    else if qv.get() < 0.0 { self.vol_coastal_in_m3 += (-qv) * dy * dt; }
+                } else if *grid.is_ocean.at(i_l) != 0 && *grid.active.at(i_r) != 0 {
+                    if qv.get() < 0.0 { self.vol_bound_out_m3 += (-qv) * dy * dt; }
+                    else if qv.get() > 0.0 { self.vol_coastal_in_m3 += qv * dy * dt; }
+                }
+                c5 += 1;
+            }
+            r5 += 1;
+        }
+        let mut c6 = 0;
+        while c6 < nx {
+            let qt = *self.qy.at(c6);
+            if qt.get() < 0.0 { self.vol_bound_out_m3 += (-qt) * dx * dt; }
+            let qb = *self.qy.at(ny.times(nx).plus(c6));
+            if qb.get() > 0.0 { self.vol_bound_out_m3 += qb * dx * dt; }
+            c6 += 1;
+        }
+        let mut r6 = 1;
+        while r6 < ny {
+            let t_off = r6.minus(1).times(nx);
+            let b_off = r6.times(nx);
+            let mut c7 = 0;
+            while c7 < nx {
+                let qv = *self.qy.at(b_off.plus(c7));
+                if *grid.active.at(t_off.plus(c7)) != 0 && *grid.is_ocean.at(b_off.plus(c7)) != 0 {
+                    if qv.get() > 0.0 { self.vol_bound_out_m3 += qv * dx * dt; }
+                    else if qv.get() < 0.0 { self.vol_coastal_in_m3 += (-qv) * dx * dt; }
+                } else if *grid.is_ocean.at(t_off.plus(c7)) != 0 && *grid.active.at(b_off.plus(c7)) != 0 {
+                    if qv.get() < 0.0 { self.vol_bound_out_m3 += (-qv) * dx * dt; }
+                    else if qv.get() > 0.0 { self.vol_coastal_in_m3 += qv * dx * dt; }
+                }
+                c7 += 1;
+            }
+            r6 += 1;
+        }
+
+        let mut step_max_h = Real::ZERO;
+        let mut r7 = 0;
+        while r7 < ny {
+            let c_off = r7.times(nx);
+            let fx_off = r7.times(x_stride);
+            let fy_top = r7.times(nx);
+            let fy_bot = r7.plus(1).times(nx);
+            let mut c8 = 0;
+            while c8 < nx {
+                let i = c_off.plus(c8);
+                if *grid.active.at(i) != 0 {
+                    let qxm = *self.qx.at(fx_off.plus(c8));
+                    let qxp = *self.qx.at(fx_off.plus(c8).plus(1));
+                    let qym = *self.qy.at(fy_top.plus(c8));
+                    let qyp = *self.qy.at(fy_bot.plus(c8));
+                    let net_dh = dt * ((qxm - qxp) * inv_dx + (qym - qyp) * inv_dy);
+                    let hi = ((*self.h.at(i)) + net_dh).max(Real::ZERO);
+                    *self.h.at_mut(i) = hi;
+                    if hi.get() > step_max_h.get() { step_max_h = hi; }
+                    if hi.get() > self.max_h.at(i).get() { *self.max_h.at_mut(i) = hi; }
+                    if hi.get() >= 0.03 {
+                        let h_vel = hi.max(rl(0.05));
+                        let u = (qxm + qxp) * 0.5 / h_vel;
+                        let v = (qym + qyp) * 0.5 / h_vel;
+                        let spd = (u * u + v * v).sqrt().min(rl(6.0));
+                        if spd.get() > self.max_spd.at(i).get() { *self.max_spd.at_mut(i) = spd; }
+                        let haz = hi * (spd + 0.5);
+                        if haz.get() > self.max_haz.at(i).get() { *self.max_haz.at_mut(i) = haz; }
+                    }
+                }
+                c8 += 1;
+            }
+            r7 += 1;
+        }
+        self.h_max_global = step_max_h.max(rl(0.05));
+    }
+}
+
+fn touches_ocean(grid: &Grid2D, idx: usize) -> bool {
+    let r = idx / grid.nx;
+    let c = idx % grid.nx;
+    if c > 0 && *grid.is_ocean.at(idx.minus(1)) != 0 { return true; }
+    if c.plus(1) < grid.nx && *grid.is_ocean.at(idx.plus(1)) != 0 { return true; }
+    if r > 0 && *grid.is_ocean.at(idx.minus(grid.nx)) != 0 { return true; }
+    if r.plus(1) < grid.ny && *grid.is_ocean.at(idx.plus(grid.nx)) != 0 { return true; }
+    false
+}
+
+fn coastal_face_flux(
+    z_l: Real,
+    h_l: Real,
+    tide_mpd: Real,
+    h_min: Real,
+    cb_out: Real,
+    cb_in: Real,
+    land_on_left: bool,
+) -> Real {
+    let eta_l = z_l + h_l;
+    let head_out = eta_l - z_l.max(tide_mpd);
+    if h_l.get() > h_min.get() && head_out.get() > h_min.get() {
+        let q_out = cb_out * head_out.powf(rl(1.5));
+        if land_on_left { q_out } else { -q_out }
+    } else if tide_mpd.get() > eta_l.get() + h_min.get() && tide_mpd.get() > z_l.get() + h_min.get() {
+        let d_sea = tide_mpd - z_l;
+        let d_lnd = (eta_l - z_l).max(Real::ZERO);
+        let sub_ratio = (d_lnd / d_sea.max(rl(1e-4))).min(rl(0.999));
+        let subm = (Real::ONE - sub_ratio.powf(rl(1.5))).max(Real::ZERO).powf(rl(0.385));
+        let q_cap = rl(0.8) * d_sea.min(rl(2.5)) * (G * d_sea.min(rl(2.5))).sqrt();
+        let q_in = (cb_in * d_sea.powf(rl(1.5)) * subm).min(q_cap);
+        if land_on_left { -q_in } else { q_in }
+    } else {
+        Real::ZERO
+    }
+}
+
+// ================================================================================================
+// Part B: Unstructured Triangular Mesh (TIN) FVM Solver with HLLC Riemann Flux
+// ================================================================================================
+
+#[derive(Drop)]
+pub struct State2DMesh {
+    pub h: Vec<Real>,
+    pub hu: Vec<Real>,
+    pub hv: Vec<Real>,
+    pub max_h: Vec<Real>,
+    pub max_spd: Vec<Real>,
+    pub max_haz: Vec<Real>,
+    pub vol_rain_in_m3: Real,
+    pub vol_bound_out_m3: Real,
+}
+
+impl State2DMesh {
+    pub fn init(mesh: &Mesh2D) -> State2DMesh {
+        let nt = mesh.tris.len();
+        let mut h = Vec::with_capacity(nt);
+        let mut hu = Vec::with_capacity(nt);
+        let mut hv = Vec::with_capacity(nt);
+        let mut max_h = Vec::with_capacity(nt);
+        let mut max_spd = Vec::with_capacity(nt);
+        let mut max_haz = Vec::with_capacity(nt);
+        let mut i = 0;
+        while i < nt {
+            h.push(Real::ZERO);
+            hu.push(Real::ZERO);
+            hv.push(Real::ZERO);
+            max_h.push(Real::ZERO);
+            max_spd.push(Real::ZERO);
+            max_haz.push(Real::ZERO);
+            i += 1;
+        }
+        State2DMesh {
+            h,
+            hu,
+            hv,
+            max_h,
+            max_spd,
+            max_haz,
+            vol_rain_in_m3: Real::ZERO,
+            vol_bound_out_m3: Real::ZERO,
+        }
+    }
+
+    pub fn total_storage_m3(&self, mesh: &Mesh2D) -> Real {
+        let mut s = Real::ZERO;
+        let mut i = 0;
+        while i < self.h.len() {
+            s += (*self.h.at(i)) * (*mesh.area.at(i));
+            i += 1;
+        }
+        s
+    }
+
+    /// One explicit FVM step using hydrostatic reconstruction + HLLC Riemann flux across each
+    /// triangle edge, followed by semi-implicit Manning friction.
+    pub fn step(&mut self, mesh: &Mesh2D, dt: Real, rain_mm_hr: Real, h_min: Real) {
+        let nt = mesh.tris.len();
+        let mut dh_acc: Vec<Real> = Vec::with_capacity(nt);
+        let mut dhu_acc: Vec<Real> = Vec::with_capacity(nt);
+        let mut dhv_acc: Vec<Real> = Vec::with_capacity(nt);
+        let mut i = 0;
+        while i < nt {
+            dh_acc.push(Real::ZERO);
+            dhu_acc.push(Real::ZERO);
+            dhv_acc.push(Real::ZERO);
+            i += 1;
+        }
+
+        // Direct rainfall onto TIN triangles
+        if rain_mm_hr.get() > 0.0 {
+            let dh_r = (rain_mm_hr * 1e-3 / 3600.0) * dt;
+            let mut t = 0;
+            while t < nt {
+                *self.h.at_mut(t) += dh_r;
+                self.vol_rain_in_m3 += dh_r * (*mesh.area.at(t));
+                t += 1;
+            }
+        }
+
+        // HLLC edge flux sweep
+        let mut t = 0;
+        while t < nt {
+            let h_l = *self.h.at(t);
+            let z_l = *mesh.z_cell.at(t);
+            let u_l = if h_l.get() > h_min.get() { (*self.hu.at(t)) / h_l } else { Real::ZERO };
+            let v_l = if h_l.get() > h_min.get() { (*self.hv.at(t)) / h_l } else { Real::ZERO };
+            let nbrs = *mesh.neighbors.at(t);
+            let lens = *mesh.edge_len.at(t);
+            let nxs = *mesh.edge_nx.at(t);
+            let nys = *mesh.edge_ny.at(t);
+
+            let mut e = 0;
+            while e < 3 {
+                let nb = nbrs[e];
+                let elen = lens[e];
+                let nx = nxs[e];
+                let ny = nys[e];
+                let (h_r, z_r, u_r, v_r) = if nb >= 0 {
+                    let nb_u = (nb as u32).usize();
+                    let hr = *self.h.at(nb_u);
+                    let ur = if hr.get() > h_min.get() { (*self.hu.at(nb_u)) / hr } else { Real::ZERO };
+                    let vr = if hr.get() > h_min.get() { (*self.hv.at(nb_u)) / hr } else { Real::ZERO };
+                    (hr, *mesh.z_cell.at(nb_u), ur, vr)
+                } else if nb == -2 {
+                    // Open free-outfall edge
+                    (Real::ZERO, z_l, u_l, v_l)
+                } else {
+                    // Reflective solid wall (building footprint / domain boundary)
+                    let un = u_l * nx + v_l * ny;
+                    (h_l, z_l, u_l - nx * un * 2.0, v_l - ny * un * 2.0)
+                };
+
+                // Audusse hydrostatic reconstruction for well-balanced dry/wet fronts
+                let z_star = z_l.max(z_r);
+                let hl_s = (h_l + z_l - z_star).max(Real::ZERO);
+                let hr_s = (h_r + z_r - z_star).max(Real::ZERO);
+                if hl_s.get() > h_min.get() || hr_s.get() > h_min.get() {
+                    let (fh, fhu, fhv) = hllc_flux_2d(hl_s, u_l, v_l, hr_s, u_r, v_r, nx, ny);
+                    // Bed-slope source term balanced with hydrostatic reconstruction
+                    let p_bed_x = rl(0.5) * G * (hl_s * hl_s - h_l * h_l) * nx;
+                    let p_bed_y = rl(0.5) * G * (hl_s * hl_s - h_l * h_l) * ny;
+                    *dh_acc.at_mut(t) -= fh * elen;
+                    *dhu_acc.at_mut(t) -= (fhu - p_bed_x) * elen;
+                    *dhv_acc.at_mut(t) -= (fhv - p_bed_y) * elen;
+                    if nb == -2 && fh.get() > 0.0 {
+                        self.vol_bound_out_m3 += fh * elen * dt;
+                    }
+                }
+                e += 1;
+            }
+            t += 1;
+        }
+
+        // Update conserved variables + semi-implicit Manning friction
+        let mut t2 = 0;
+        while t2 < nt {
+            let area = mesh.area.at(t2).max(rl(1e-4));
+            let h_new = ((*self.h.at(t2)) + (*dh_acc.at(t2)) * (dt / area)).max(Real::ZERO);
+            if h_new.get() <= h_min.get() {
+                *self.h.at_mut(t2) = h_new;
+                *self.hu.at_mut(t2) = Real::ZERO;
+                *self.hv.at_mut(t2) = Real::ZERO;
+            } else {
+                let hu_star = (*self.hu.at(t2)) + (*dhu_acc.at(t2)) * (dt / area);
+                let hv_star = (*self.hv.at(t2)) + (*dhv_acc.at(t2)) * (dt / area);
+                let u_s = hu_star / h_new;
+                let v_s = hv_star / h_new;
+                let spd_s = (u_s * u_s + v_s * v_s).sqrt();
+                let n_m = *mesh.manning_n.at(t2);
+                let fric = Real::ONE + (G * dt * n_m * n_m * spd_s) / h_new.powf(rl(4.0 / 3.0));
+                let hu_new = hu_star / fric;
+                let hv_new = hv_star / fric;
+                *self.h.at_mut(t2) = h_new;
+                *self.hu.at_mut(t2) = hu_new;
+                *self.hv.at_mut(t2) = hv_new;
+
+                let spd = ((hu_new * hu_new + hv_new * hv_new).sqrt() / h_new).min(rl(6.0));
+                let haz = h_new * (spd + 0.5);
+                if h_new.get() > self.max_h.at(t2).get() { *self.max_h.at_mut(t2) = h_new; }
+                if spd.get() > self.max_spd.at(t2).get() { *self.max_spd.at_mut(t2) = spd; }
+                if haz.get() > self.max_haz.at(t2).get() { *self.max_haz.at_mut(t2) = haz; }
+            }
+            t2 += 1;
+        }
+    }
+}
+
+/// 2D HLLC approximate Riemann solver rotated along outward edge normal `(nx, ny)`.
+fn hllc_flux_2d(
+    hl: Real,
+    ul: Real,
+    vl: Real,
+    hr: Real,
+    ur: Real,
+    vr: Real,
+    nx: Real,
+    ny: Real,
+) -> (Real, Real, Real) {
+    let tx = -ny;
+    let ty = nx;
+    let un_l = ul * nx + vl * ny;
+    let ut_l = ul * tx + vl * ty;
+    let un_r = ur * nx + vr * ny;
+    let ut_r = ur * tx + vr * ty;
+
+    let cl = (G * hl).sqrt();
+    let cr = (G * hr).sqrt();
+    let h_star = (rl(0.5) * (cl + cr) + rl(0.25) * (un_l - un_r)).max(Real::ZERO);
+    let c_star = h_star; // sqrt(g * h*)
+    let u_star = rl(0.5) * (un_l + un_r) + cl - cr;
+
+    let s_l = if hl.get() <= 1e-6 {
+        un_r - cr * 2.0
+    } else {
+        (un_l - cl).min(u_star - c_star)
+    };
+    let s_r = if hr.get() <= 1e-6 {
+        un_l + cl * 2.0
+    } else {
+        (un_r + cr).max(u_star + c_star)
+    };
+
+    let fl_h = hl * un_l;
+    let fl_un = hl * un_l * un_l + rl(0.5) * G * hl * hl;
+    let fr_h = hr * un_r;
+    let fr_un = hr * un_r * un_r + rl(0.5) * G * hr * hr;
+
+    let (fh, fun) = if s_l.get() >= 0.0 {
+        (fl_h, fl_un)
+    } else if s_r.get() <= 0.0 {
+        (fr_h, fr_un)
+    } else {
+        let denom = (s_r - s_l).max(rl(1e-9));
+        let fh_m = (s_r * fl_h - s_l * fr_h + s_l * s_r * (hr - hl)) / denom;
+        let fun_m = (s_r * fl_un - s_l * fr_un + s_l * s_r * (hr * un_r - hl * un_l)) / denom;
+        (fh_m, fun_m)
+    };
+
+    // Contact-wave upwind tangential flux
+    let fut = if fh.get() >= 0.0 { fh * ut_l } else { fh * ut_r };
+    let fhu = fun * nx + fut * tx;
+    let fhv = fun * ny + fut * ty;
+    (fh, fhu, fhv)
+}

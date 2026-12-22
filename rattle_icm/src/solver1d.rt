@@ -1,0 +1,482 @@
+// 1D Unsteady Pipe Network Solver (Saint-Venant Dynamic Wave + Preissmann Slot).
+//
+// Supports:
+// - Circular pipes, parallel multiple pipes, and rectangular box culverts (CSDI DSD records)
+// - Smooth free-surface <-> pressurized surcharge transition via Preissmann Slot
+// - Semi-implicit Manning friction denominator preventing numerical oscillation at small depths
+// - Positive-volume node outflow limiting guaranteeing y_node >= 0 and exact mass conservation
+// - Coastal tidal outfalls with optional flap gate (prevents reverse tidal inflow)
+// - Ancillary weirs, orifices, and stormwater pumping stations
+
+use crate::at::{At, AtMut};
+use crate::conv::{ToF64, ToUsize};
+use crate::model::{
+    Conduit1D, ConduitKind, Network1D, Node1D, Structure1D, StructureKind, G, PI,
+};
+use crate::real::{rl, Real};
+
+/// Cross-sectional hydraulic properties at water depth `y` (m) above conduit invert.
+#[derive(Clone, Copy)]
+pub struct SectionGeom {
+    pub area_m2: Real,
+    pub hyd_radius_m: Real,
+    pub top_width_m: Real,
+    pub surcharged: bool,
+}
+
+/// Computes wetted area, hydraulic radius, and Preissmann-slot top width for a conduit.
+pub fn conduit_section(c: &Conduit1D, y_m: Real, slot_ratio: Real) -> SectionGeom {
+    let barrels = Real(c.cells.max(1).f64());
+    let d = c.width_m.max(rl(0.15));
+    let h_box = if c.height_m.get() > 0.05 { c.height_m } else { d };
+    let slot_w = (d * slot_ratio).max(rl(0.005));
+
+    match c.kind {
+        ConduitKind::BoxCulvert => {
+            if y_m.get() <= 0.0 {
+                return SectionGeom {
+                    area_m2: Real::ZERO,
+                    hyd_radius_m: Real::ZERO,
+                    top_width_m: barrels * d,
+                    surcharged: false,
+                };
+            }
+            if y_m.get() < h_box.get() {
+                let a1 = d * y_m;
+                let p1 = d + y_m * 2.0;
+                SectionGeom {
+                    area_m2: barrels * a1,
+                    hyd_radius_m: a1 / p1.max(rl(1e-6)),
+                    top_width_m: barrels * d,
+                    surcharged: false,
+                }
+            } else {
+                // Pressurized box culvert with Preissmann surcharge slot
+                let a_full = d * h_box;
+                let p_full = (d + h_box) * 2.0;
+                let excess = y_m - h_box;
+                let a1 = a_full + slot_w * excess;
+                SectionGeom {
+                    area_m2: barrels * a1,
+                    hyd_radius_m: a_full / p_full.max(rl(1e-6)),
+                    top_width_m: barrels * slot_w,
+                    surcharged: true,
+                }
+            }
+        }
+        ConduitKind::CircularPipe | ConduitKind::MultiplePipes => {
+            if y_m.get() <= 0.0 {
+                return SectionGeom {
+                    area_m2: Real::ZERO,
+                    hyd_radius_m: Real::ZERO,
+                    top_width_m: barrels * slot_w,
+                    surcharged: false,
+                };
+            }
+            let r = d * 0.5;
+            let a_full = PI * r * r;
+            let p_full = PI * d;
+            if y_m.get() >= d.get() {
+                // Pressurized circular pipe with Preissmann slot
+                let excess = y_m - d;
+                let a1 = a_full + slot_w * excess;
+                SectionGeom {
+                    area_m2: barrels * a1,
+                    hyd_radius_m: a_full / p_full.max(rl(1e-6)),
+                    top_width_m: barrels * slot_w,
+                    surcharged: true,
+                }
+            } else {
+                // Partially filled circular pipe: theta = 2 * acos(1 - 2*y/D)
+                let cos_arg = (Real::ONE - (y_m * 2.0) / d).clamp(rl(-1.0), rl(1.0));
+                let half_theta = rl(cos_arg.get().acos());
+                let theta = half_theta * 2.0;
+                let sin_theta = rl(theta.get().sin());
+                let a1 = (r * r * 0.5) * (theta - sin_theta);
+                let p1 = r * theta;
+                let tw = (d * rl(half_theta.get().sin())).max(slot_w);
+                SectionGeom {
+                    area_m2: barrels * a1.max(Real::ZERO),
+                    hyd_radius_m: a1.max(Real::ZERO) / p1.max(rl(1e-6)),
+                    top_width_m: barrels * tw,
+                    surcharged: false,
+                }
+            }
+        }
+    }
+}
+
+/// Full-bore Manning discharge capacity (m3/s) for a conduit (useful for diagnostics).
+pub fn conduit_full_capacity_m3s(c: &Conduit1D) -> Real {
+    let slope = ((c.us_invert_mpd - c.ds_invert_mpd) / c.length_m.max(rl(1.0))).max(rl(0.0005));
+    let full_y = match c.kind {
+        ConduitKind::BoxCulvert => {
+            if c.height_m.get() > 0.05 { c.height_m } else { c.width_m }
+        }
+        _ => c.width_m,
+    };
+    let g = conduit_section(c, full_y, rl(0.01));
+    let n = c.manning_n.max(rl(0.009));
+    (g.area_m2 / n) * g.hyd_radius_m.powf(rl(2.0 / 3.0)) * slope.sqrt()
+}
+
+/// Mutable runtime state of the 1D pipe network.
+#[derive(Drop)]
+pub struct State1D {
+    pub y_node: Vec<Real>,        // Water depth above node invert (m)
+    pub hgl_node: Vec<Real>,      // Hydraulic grade line (mPD) = invert + y_node
+    pub node_area: Vec<Real>,     // Effective nodal plan surface area (shaft + 0.5 * connected pipes)
+    pub q_conduit: Vec<Real>,     // Discharge (m3/s), positive us -> ds
+    pub q_struct: Vec<Real>,      // Structure discharge (m3/s), positive us -> ds
+    pub pump_on: Vec<bool>,       // Hysteretic pump state
+    pub peak_hgl: Vec<Real>,
+    pub peak_depth: Vec<Real>,
+    pub peak_q: Vec<Real>,
+    pub vol_outfall_m3: Real,
+    pub vol_rain_in_m3: Real,
+}
+
+impl State1D {
+    pub fn init(net: &Network1D, tide_mpd: Real) -> State1D {
+        let nn = net.nodes.len();
+        let nc = net.conduits.len();
+        let ns = net.structures.len();
+
+        let mut y_node = Vec::with_capacity(nn);
+        let mut hgl_node = Vec::with_capacity(nn);
+        let mut node_area = Vec::with_capacity(nn);
+        let mut peak_hgl = Vec::with_capacity(nn);
+        let mut peak_depth = Vec::with_capacity(nn);
+
+        let mut i = 0;
+        while i < nn {
+            let nd = net.nodes.at(i);
+            let y0 = if nd.is_outfall && !nd.flap_gate {
+                let stage = if nd.outfall_stage_mpd.get() > -900.0 {
+                    nd.outfall_stage_mpd
+                } else {
+                    tide_mpd
+                };
+                (stage - nd.invert_mpd).max(nd.init_depth_m).max(Real::ZERO)
+            } else {
+                nd.init_depth_m.max(Real::ZERO)
+            };
+            let h0 = nd.invert_mpd + y0;
+            y_node.push(y0);
+            hgl_node.push(h0);
+            node_area.push(nd.shaft_area_m2.max(rl(1.13))); // default 1.2m diameter manhole
+            peak_hgl.push(h0);
+            peak_depth.push(y0);
+            i += 1;
+        }
+
+        // Add half of each connected conduit's crown/plan storage area to its endpoints
+        let mut j = 0;
+        while j < nc {
+            let c = net.conduits.at(j);
+            let barrels = Real(c.cells.max(1).f64());
+            let half_plan = barrels * c.width_m.max(rl(0.15)) * c.length_m.max(rl(1.0)) * 0.25;
+            let u = c.us.usize();
+            let d = c.ds.usize();
+            *node_area.at_mut(u) += half_plan;
+            *node_area.at_mut(d) += half_plan;
+            j += 1;
+        }
+
+        let mut q_conduit = Vec::with_capacity(nc);
+        let mut peak_q = Vec::with_capacity(nc);
+        let mut k = 0;
+        while k < nc {
+            q_conduit.push(Real::ZERO);
+            peak_q.push(Real::ZERO);
+            k += 1;
+        }
+
+        let mut q_struct = Vec::with_capacity(ns);
+        let mut pump_on = Vec::with_capacity(ns);
+        let mut m = 0;
+        while m < ns {
+            q_struct.push(Real::ZERO);
+            pump_on.push(false);
+            m += 1;
+        }
+
+        State1D {
+            y_node,
+            hgl_node,
+            node_area,
+            q_conduit,
+            q_struct,
+            pump_on,
+            peak_hgl,
+            peak_depth,
+            peak_q,
+            vol_outfall_m3: Real::ZERO,
+            vol_rain_in_m3: Real::ZERO,
+        }
+    }
+
+    pub fn total_storage_m3(&self, net: &Network1D) -> Real {
+        let mut s = Real::ZERO;
+        let mut i = 0;
+        while i < net.nodes.len() {
+            if !net.nodes.at(i).is_outfall {
+                s += (*self.y_node.at(i)) * (*self.node_area.at(i));
+            }
+            i += 1;
+        }
+        s
+    }
+
+    /// Advances the 1D pipe network by `dt` seconds with lateral rainfall inflows (`rain_mm_hr`)
+    /// and optional external node inflows (`ext_q_m3s`, length 0 or `nodes.len()`).
+    pub fn step(
+        &mut self,
+        net: &Network1D,
+        dt: Real,
+        rain_mm_hr: Real,
+        tide_mpd: Real,
+        slot_ratio: Real,
+        h_min: Real,
+    ) {
+        let nn = net.nodes.len();
+        let nc = net.conduits.len();
+        let ns = net.structures.len();
+
+        // 1. Update outfall boundary heads
+        let mut i = 0;
+        while i < nn {
+            let nd = net.nodes.at(i);
+            if nd.is_outfall {
+                let stage = if nd.outfall_stage_mpd.get() > -900.0 {
+                    nd.outfall_stage_mpd
+                } else {
+                    tide_mpd
+                };
+                let y_out = (stage - nd.invert_mpd).max(Real::ZERO);
+                *self.y_node.at_mut(i) = y_out;
+                *self.hgl_node.at_mut(i) = nd.invert_mpd + y_out;
+            }
+            i += 1;
+        }
+
+        // 2. Direct urban subcatchment rainfall inflow into non-outfall manholes
+        if rain_mm_hr.get() > 0.0 {
+            let rain_ms = (rain_mm_hr * 1e-3) / 3600.0;
+            let mut n = 0;
+            while n < nn {
+                let nd = net.nodes.at(n);
+                if !nd.is_outfall && nd.catchment_area_m2.get() > 0.0 {
+                    let q_lat = rain_ms * nd.catchment_area_m2 * nd.runoff_coeff.clamp(rl(0.0), rl(1.0));
+                    let dvol = q_lat * dt;
+                    *self.y_node.at_mut(n) += dvol / (*self.node_area.at(n));
+                    *self.hgl_node.at_mut(n) = nd.invert_mpd + (*self.y_node.at(n));
+                    self.vol_rain_in_m3 += dvol;
+                }
+                n += 1;
+            }
+        }
+
+        // 3. Saint-Venant momentum equation on every 1D conduit (with Preissmann Slot)
+        let mut c_idx = 0;
+        while c_idx < nc {
+            let c = net.conduits.at(c_idx);
+            let u = c.us.usize();
+            let d = c.ds.usize();
+            let h_us = *self.hgl_node.at(u);
+            let h_ds = *self.hgl_node.at(d);
+            let y_us = (h_us - c.us_invert_mpd).max(Real::ZERO);
+            let y_ds = (h_ds - c.ds_invert_mpd).max(Real::ZERO);
+            let y_mid = (y_us + y_ds) * 0.5;
+
+            if y_mid.get() <= h_min.get() {
+                *self.q_conduit.at_mut(c_idx) = Real::ZERO;
+            } else {
+                let geom = conduit_section(c, y_mid, slot_ratio);
+                let area = geom.area_m2.max(rl(1e-5));
+                let r_h = geom.hyd_radius_m.max(rl(0.01));
+                let len = c.length_m.max(rl(1.0));
+                let q_old = *self.q_conduit.at(c_idx);
+                let n_man = c.manning_n.max(rl(0.009));
+
+                // Semi-implicit friction factor: 1 + g * dt * n^2 * |Q| / (A * R^(4/3))
+                let fric = (G * dt * n_man * n_man * q_old.abs()) / (area * r_h.powf(rl(4.0 / 3.0)));
+                let grad = (h_us - h_ds) / len;
+                let mut q_new = (q_old + G * dt * area * grad) / (Real::ONE + fric);
+
+                // Flap gate at downstream outfall blocks reverse flow (Q < 0)
+                if net.nodes.at(d).is_outfall && net.nodes.at(d).flap_gate && q_new.get() < 0.0 {
+                    q_new = Real::ZERO;
+                }
+
+                // Velocity cap for supercritical stability (<= 8 m/s in steep HK pipes)
+                let q_cap = area * rl(8.0);
+                q_new = q_new.clamp(-q_cap, q_cap);
+                *self.q_conduit.at_mut(c_idx) = q_new;
+            }
+            c_idx += 1;
+        }
+
+        // 4. Ancillary 1D structures (weirs, orifices, pumps)
+        let mut s_idx = 0;
+        while s_idx < ns {
+            let st = net.structures.at(s_idx);
+            let u = st.us.usize();
+            let d = st.ds.usize();
+            let h_us = *self.hgl_node.at(u);
+            let h_ds = *self.hgl_node.at(d);
+
+            let q_s = match st.kind {
+                StructureKind::Weir => {
+                    let h_over = (h_us - st.crest_mpd).max(Real::ZERO);
+                    if h_over.get() > h_min.get() && h_us.get() > h_ds.get() {
+                        let sub = if h_ds.get() > st.crest_mpd.get() {
+                            let ratio = ((h_ds - st.crest_mpd) / h_over).clamp(rl(0.0), rl(0.999));
+                            (Real::ONE - ratio.powf(rl(1.5))).powf(rl(0.385))
+                        } else {
+                            Real::ONE
+                        };
+                        st.coeff * st.width_m * h_over.powf(rl(1.5)) * sub
+                    } else {
+                        Real::ZERO
+                    }
+                }
+                StructureKind::Orifice => {
+                    let dh = h_us - h_ds;
+                    if dh.abs().get() > h_min.get() && (h_us.get() > st.crest_mpd.get() || h_ds.get() > st.crest_mpd.get()) {
+                        let sign = if dh.get() >= 0.0 { Real::ONE } else { rl(-1.0) };
+                        let area = st.width_m.max(rl(0.01));
+                        sign * st.coeff * area * (G * 2.0 * dh.abs()).sqrt()
+                    } else {
+                        Real::ZERO
+                    }
+                }
+                StructureKind::Pump => {
+                    let on_prev = *self.pump_on.at(s_idx);
+                    let on_now = if on_prev {
+                        h_us.get() > st.cut_out_mpd.get()
+                    } else {
+                        h_us.get() >= st.cut_in_mpd.get()
+                    };
+                    *self.pump_on.at_mut(s_idx) = on_now;
+                    if on_now { st.capacity_m3s.max(Real::ZERO) } else { Real::ZERO }
+                }
+            };
+            *self.q_struct.at_mut(s_idx) = q_s;
+            s_idx += 1;
+        }
+
+        // 5. Positive-volume nodal outflow limiter (prevents node depth underflow)
+        let mut out_rate: Vec<Real> = Vec::with_capacity(nn);
+        let mut r = 0;
+        while r < nn {
+            out_rate.push(Real::ZERO);
+            r += 1;
+        }
+        let mut c2 = 0;
+        while c2 < nc {
+            let c = net.conduits.at(c2);
+            let q = *self.q_conduit.at(c2);
+            if q.get() > 0.0 {
+                *out_rate.at_mut(c.us.usize()) += q;
+            } else if q.get() < 0.0 {
+                *out_rate.at_mut(c.ds.usize()) += -q;
+            }
+            c2 += 1;
+        }
+        let mut s2 = 0;
+        while s2 < ns {
+            let st = net.structures.at(s2);
+            let q = *self.q_struct.at(s2);
+            if q.get() > 0.0 {
+                *out_rate.at_mut(st.us.usize()) += q;
+            } else if q.get() < 0.0 {
+                *out_rate.at_mut(st.ds.usize()) += -q;
+            }
+            s2 += 1;
+        }
+
+        let mut scale: Vec<Real> = Vec::with_capacity(nn);
+        let mut n2 = 0;
+        while n2 < nn {
+            let nd = net.nodes.at(n2);
+            if nd.is_outfall {
+                scale.push(Real::ONE);
+            } else {
+                let avail_rate = ((*self.y_node.at(n2)) * (*self.node_area.at(n2))) / dt.max(rl(1e-6));
+                let req = *out_rate.at(n2);
+                if req.get() > avail_rate.get() && req.get() > 1e-12 {
+                    scale.push((avail_rate / req).clamp(Real::ZERO, Real::ONE));
+                } else {
+                    scale.push(Real::ONE);
+                }
+            }
+            n2 += 1;
+        }
+
+        // Apply limiter & accumulate net nodal flux
+        let mut net_q: Vec<Real> = Vec::with_capacity(nn);
+        let mut n3 = 0;
+        while n3 < nn {
+            net_q.push(Real::ZERO);
+            n3 += 1;
+        }
+
+        let mut c3 = 0;
+        while c3 < nc {
+            let c = net.conduits.at(c3);
+            let mut q = *self.q_conduit.at(c3);
+            if q.get() > 0.0 {
+                q *= *scale.at(c.us.usize());
+            } else if q.get() < 0.0 {
+                q *= *scale.at(c.ds.usize());
+            }
+            *self.q_conduit.at_mut(c3) = q;
+            *net_q.at_mut(c.us.usize()) -= q;
+            *net_q.at_mut(c.ds.usize()) += q;
+            if q.abs().get() > self.peak_q.at(c3).get() {
+                *self.peak_q.at_mut(c3) = q.abs();
+            }
+            c3 += 1;
+        }
+
+        let mut s3 = 0;
+        while s3 < ns {
+            let st = net.structures.at(s3);
+            let mut q = *self.q_struct.at(s3);
+            if q.get() > 0.0 {
+                q *= *scale.at(st.us.usize());
+            } else if q.get() < 0.0 {
+                q *= *scale.at(st.ds.usize());
+            }
+            *self.q_struct.at_mut(s3) = q;
+            *net_q.at_mut(st.us.usize()) -= q;
+            *net_q.at_mut(st.ds.usize()) += q;
+            s3 += 1;
+        }
+
+        // 6. Nodal continuity update
+        let mut n4 = 0;
+        while n4 < nn {
+            let nd = net.nodes.at(n4);
+            let dq = *net_q.at(n4);
+            if nd.is_outfall {
+                // Positive net_q into an outfall exits the 1D system; negative enters from tide
+                self.vol_outfall_m3 += dq * dt;
+            } else {
+                let dy = (dq * dt) / (*self.node_area.at(n4));
+                let y_new = ((*self.y_node.at(n4)) + dy).max(Real::ZERO);
+                let h_new = nd.invert_mpd + y_new;
+                *self.y_node.at_mut(n4) = y_new;
+                *self.hgl_node.at_mut(n4) = h_new;
+                if y_new.get() > self.peak_depth.at(n4).get() {
+                    *self.peak_depth.at_mut(n4) = y_new;
+                }
+                if h_new.get() > self.peak_hgl.at(n4).get() {
+                    *self.peak_hgl.at_mut(n4) = h_new;
+                }
+            }
+            n4 += 1;
+        }
+    }
+}

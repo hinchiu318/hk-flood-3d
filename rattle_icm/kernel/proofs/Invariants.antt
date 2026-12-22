@@ -1,0 +1,56 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kernel.crate.given use
+    pipes_valid-given, mesh_in_range-given, link_nodes-given,
+    couplings_in_range-given, couplings_valid-given
+from Rattle.kernel.specs use
+    PipesValid, MeshInRange, CouplingsInRange, link_nodes as link_nodes-spec
+from native.List use get_elem?
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+
+-- Every conduit checked so far is valid, so the whole list is valid iff the remainder is.
+abbrev pub pipes_valid {𝓁} : pipes_valid-given {𝓁, _}
+pipes_valid = record {
+  loop-p = λ now.
+    (PipesValid now.node_count now.pipes.now → PipesValid now.node_count now.p-iterator)
+    × (PipesValid now.node_count now.p-iterator → PipesValid now.node_count now.pipes.now);
+}
+
+-- Every triangle checked so far is valid, so the whole mesh is valid iff the remainder is.
+abbrev pub mesh_in_range {𝓁} : mesh_in_range-given {𝓁, _}
+mesh_in_range = record {
+  loop-t = λ now.
+    (MeshInRange now.vertex_count now.tris.now → MeshInRange now.vertex_count now.t-iterator)
+    × (MeshInRange now.vertex_count now.t-iterator → MeshInRange now.vertex_count now.tris.now);
+}
+
+-- Output accumulated so far plus the node IDs still to come equals all link node IDs.
+abbrev pub link_nodes {𝓁} : link_nodes-given {𝓁, _}
+link_nodes = record {
+  loop-l = λ now. now.out ++ link_nodes-spec now.l-iterator ≡ link_nodes-spec now.links.now;
+}
+
+-- Every coupling checked so far is in bounds, so all couplings are in bounds iff the remainder is.
+abbrev pub couplings_in_range {𝓁} : couplings_in_range-given {𝓁, _}
+couplings_in_range = record {
+  loop-l = λ now.
+    (CouplingsInRange now.node_count now.cell_count now.links.now →
+      CouplingsInRange now.node_count now.cell_count now.l-iterator)
+    × (CouplingsInRange now.node_count now.cell_count now.l-iterator →
+      CouplingsInRange now.node_count now.cell_count now.links.now);
+}
+
+-- The sorted duplicate scan saw no two equal adjacent node IDs up to index `i`.
+abbrev pub couplings_valid {𝓁} : couplings_valid-given {𝓁, _}
+couplings_valid = record {
+  loop-i = λ now.
+    (1 ≤ now.i)
+    × ((k x y : ℕ) → k + 1 < now.i →
+        get_elem? now.nodes k ≡ Some x →
+        get_elem? now.nodes (suc k) ≡ Some y → x ≢ y);
+}

@@ -1,0 +1,309 @@
+// Core hydraulic model data structures for Rattle ICM (1D, 2D structured, 2D unstructured TIN,
+// and coupled 1D/2D). Every non-Copy struct derives `Drop` as required by Rattle.
+
+use crate::at::At;
+use crate::conv::ToU32;
+use crate::real::{rl, Real};
+
+pub const G: Real = Real(9.81);
+pub const PI: Real = Real(3.14159265358979323846);
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum SimMode {
+    OneD,
+    TwoD,
+    Coupled1D2D,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum ConduitKind {
+    CircularPipe,    // CSDI kind 0
+    MultiplePipes,   // CSDI kind 1 (parallel circular barrels, `cells >= 1`)
+    BoxCulvert,      // CSDI kind 2 (rectangular cells x width x height)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum StructureKind {
+    Weir,
+    Orifice,
+    Pump,
+}
+
+/// 1D drainage node: manhole, junction, storage shaft, or coastal outfall.
+#[derive(Clone, Copy)]
+pub struct Node1D {
+    pub invert_mpd: Real,
+    pub ground_mpd: Real,
+    pub shaft_area_m2: Real,
+    pub init_depth_m: Real,
+    pub catchment_area_m2: Real,
+    pub runoff_coeff: Real,
+    pub is_outfall: bool,
+    pub flap_gate: bool,
+    pub outfall_stage_mpd: Real,
+    pub x_m: Real,
+    pub y_m: Real,
+}
+
+/// 1D closed conduit: circular pipe, multiple parallel pipes, or box culvert.
+#[derive(Clone, Copy)]
+pub struct Conduit1D {
+    pub us: u32,
+    pub ds: u32,
+    pub kind: ConduitKind,
+    pub width_m: Real,    // Diameter (circular) or single-cell width (box)
+    pub height_m: Real,   // Single-cell height (box); equals width_m for circular
+    pub cells: u32,       // Number of parallel barrels / culvert cells (>= 1)
+    pub length_m: Real,
+    pub us_invert_mpd: Real,
+    pub ds_invert_mpd: Real,
+    pub manning_n: Real,
+}
+
+/// Ancillary 1D hydraulic control structure (weir, orifice, or stormwater pump).
+#[derive(Clone, Copy)]
+pub struct Structure1D {
+    pub us: u32,
+    pub ds: u32,
+    pub kind: StructureKind,
+    pub crest_mpd: Real,
+    pub width_m: Real,
+    pub coeff: Real,
+    pub capacity_m3s: Real,
+    pub cut_in_mpd: Real,
+    pub cut_out_mpd: Real,
+}
+
+/// 1D-2D bidirectional manhole coupling link.
+#[derive(Clone, Copy)]
+pub struct CouplingLink {
+    pub node_id: u32,
+    pub cell_id: u32,
+    pub crest_mpd: Real,
+    pub weir_width_m: Real,     // Manhole perimeter (pi * D_cover)
+    pub weir_coeff: Real,       // Broad-crested weir C_w (~1.55 - 1.70)
+    pub orifice_area_m2: Real,  // Effective gully / grate opening area
+    pub orifice_coeff: Real,    // Orifice C_o (~0.62)
+}
+
+/// Structured staggered 2D DEM grid (directly compatible with HK-Flood-3D LiDAR DTM).
+#[derive(Drop)]
+pub struct Grid2D {
+    pub nx: usize,
+    pub ny: usize,
+    pub dx: Real,
+    pub dy: Real,
+    pub z: Vec<Real>,
+    pub active: Vec<u8>,
+    pub is_ocean: Vec<u8>,
+    pub is_rural: Vec<u8>,
+    pub manning_n: Vec<Real>,
+}
+
+/// Unstructured 2D Triangular Irregular Network (TIN) mesh (QGIS / Triangle / Gmsh).
+#[derive(Drop)]
+pub struct Mesh2D {
+    pub vx: Vec<Real>,
+    pub vy: Vec<Real>,
+    pub vz: Vec<Real>,
+    pub tris: Vec<[u32; 3]>,
+    pub neighbors: Vec<[i32; 3]>, // -1 = reflective wall, -2 = open outfall boundary
+    pub area: Vec<Real>,
+    pub z_cell: Vec<Real>,
+    pub manning_n: Vec<Real>,
+    pub edge_len: Vec<[Real; 3]>,
+    pub edge_nx: Vec<[Real; 3]>,
+    pub edge_ny: Vec<[Real; 3]>,
+}
+
+#[derive(Clone, Copy)]
+pub struct SimConfig {
+    pub mode: SimMode,
+    pub duration_s: Real,
+    pub rain_mm_hr: Real,
+    pub tide_mpd: Real,
+    pub cfl: Real,
+    pub dt_max_s: Real,
+    pub dt_min_s: Real,
+    pub h_min_m: Real,
+    pub slot_ratio: Real,         // Preissmann slot width / pipe width (default 0.015)
+    pub output_interval_s: Real,
+}
+
+impl SimConfig {
+    pub fn default_hk(mode: SimMode) -> SimConfig {
+        SimConfig {
+            mode,
+            duration_s: rl(5400.0), // 90 min storm + recession (matches MiniICM)
+            rain_mm_hr: rl(155.0),  // 200-yr 1-hr HKO HQ design intensity
+            tide_mpd: rl(2.3),
+            cfl: rl(0.45),
+            dt_max_s: rl(1.0),
+            dt_min_s: rl(0.02),
+            h_min_m: rl(0.002),
+            slot_ratio: rl(0.015),
+            output_interval_s: rl(300.0),
+        }
+    }
+}
+
+#[derive(Drop)]
+pub struct Network1D {
+    pub nodes: Vec<Node1D>,
+    pub conduits: Vec<Conduit1D>,
+    pub structures: Vec<Structure1D>,
+}
+
+#[derive(Drop)]
+pub struct HydraulicModel {
+    pub name: String,
+    pub config: SimConfig,
+    pub net1d: Network1D,
+    pub grid2d: Option<Grid2D>,
+    pub mesh2d: Option<Mesh2D>,
+    pub couplings: Vec<CouplingLink>,
+}
+
+#[derive(Clone, Copy)]
+pub struct MassBalance {
+    pub storage_1d_start_m3: Real,
+    pub storage_2d_start_m3: Real,
+    pub rain_1d_in_m3: Real,
+    pub rain_2d_in_m3: Real,
+    pub coastal_in_m3: Real,
+    pub exchange_1d_to_2d_m3: Real,
+    pub exchange_2d_to_1d_m3: Real,
+    pub outfall_1d_out_m3: Real,
+    pub boundary_2d_out_m3: Real,
+    pub storage_1d_end_m3: Real,
+    pub storage_2d_end_m3: Real,
+    pub error_m3: Real,
+    pub error_pct: Real,
+}
+
+impl MassBalance {
+    pub fn zero() -> MassBalance {
+        MassBalance {
+            storage_1d_start_m3: Real::ZERO,
+            storage_2d_start_m3: Real::ZERO,
+            rain_1d_in_m3: Real::ZERO,
+            rain_2d_in_m3: Real::ZERO,
+            coastal_in_m3: Real::ZERO,
+            exchange_1d_to_2d_m3: Real::ZERO,
+            exchange_2d_to_1d_m3: Real::ZERO,
+            outfall_1d_out_m3: Real::ZERO,
+            boundary_2d_out_m3: Real::ZERO,
+            storage_1d_end_m3: Real::ZERO,
+            storage_2d_end_m3: Real::ZERO,
+            error_m3: Real::ZERO,
+            error_pct: Real::ZERO,
+        }
+    }
+
+    pub fn finalize(&mut self) {
+        let total_in = self.storage_1d_start_m3
+            + self.storage_2d_start_m3
+            + self.rain_1d_in_m3
+            + self.rain_2d_in_m3
+            + self.coastal_in_m3;
+        let total_out_stor = self.storage_1d_end_m3
+            + self.storage_2d_end_m3
+            + self.outfall_1d_out_m3
+            + self.boundary_2d_out_m3;
+        self.error_m3 = total_in - total_out_stor;
+        if total_in.get() > 1e-6 {
+            self.error_pct = (self.error_m3.abs() / total_in) * 100.0;
+        } else {
+            self.error_pct = Real::ZERO;
+        }
+    }
+}
+
+#[derive(Drop)]
+pub struct SimResult {
+    pub steps: usize,
+    pub peak_node_hgl_mpd: Vec<Real>,
+    pub peak_node_depth_m: Vec<Real>,
+    pub peak_conduit_q_m3s: Vec<Real>,
+    pub surcharged_nodes: usize,
+    pub peak_2d_depth_m: Vec<Real>,
+    pub peak_2d_speed_ms: Vec<Real>,
+    pub peak_2d_hazard: Vec<Real>,
+    pub peak_domain_depth_m: Real,
+    pub peak_domain_speed_ms: Real,
+    pub peak_domain_hazard: Real,
+    pub kernel_verified: bool,
+    pub mass_balance: MassBalance,
+}
+
+/// Maps official CSDI DSD pipe material strings to Hong Kong SDM Manning's roughness `n`.
+pub fn dsd_material_manning_n(mat: &str) -> Real {
+    if mat == "PVC" || mat == "uPVC" || mat == "HDPE" || mat == "Polyethylene"
+        || mat == "Polypropylene" || mat == "High Density Polyethylene" || mat == "GRP"
+    {
+        rl(0.011)
+    } else if mat == "Ductile Iron" || mat == "Cast Iron" || mat == "Mild Steel"
+        || mat == "Steel" || mat == "STAINLESS STEEL" || mat == "GMS"
+    {
+        rl(0.012)
+    } else if mat == "Vitrified Clay" || mat == "Clay" || mat == "Concrete"
+        || mat == "Cast-in-situ Concrete"
+    {
+        rl(0.013)
+    } else if mat == "Brick" || mat == "Masonry" || mat == "Stone" {
+        rl(0.017)
+    } else {
+        rl(0.013)
+    }
+}
+
+/// Runs the formally verified `//kernel` topology guards over the loaded hydraulic model.
+pub fn validate_model_topology(model: &HydraulicModel) -> Result<(), String> {
+    let n_nodes = model.net1d.nodes.len().u32();
+    let mut pipe_pairs: Vec<[u32; 2]> = Vec::new();
+    let mut i = 0;
+    while i < model.net1d.conduits.len() {
+        let c = model.net1d.conduits.at(i);
+        pipe_pairs.push([c.us, c.ds]);
+        i += 1;
+    }
+    if !kernel::pipes_valid(&pipe_pairs, n_nodes) {
+        return Err(String::from("kernel::pipes_valid failed: invalid node index or self-loop conduit"));
+    }
+
+    let mut struct_pairs: Vec<[u32; 2]> = Vec::new();
+    let mut j = 0;
+    while j < model.net1d.structures.len() {
+        let s = model.net1d.structures.at(j);
+        struct_pairs.push([s.us, s.ds]);
+        j += 1;
+    }
+    if !kernel::pipes_valid(&struct_pairs, n_nodes) {
+        return Err(String::from("kernel::pipes_valid failed on 1D structure endpoints"));
+    }
+
+    let mut n_cells: u32 = 0;
+    if let Some(ref g) = model.grid2d {
+        n_cells = g.z.len().u32();
+    } else if let Some(ref m) = model.mesh2d {
+        let n_verts = m.vx.len().u32();
+        if !kernel::mesh_in_range(&m.tris, n_verts) {
+            return Err(String::from("kernel::mesh_in_range failed: invalid 2D TIN vertex index"));
+        }
+        n_cells = m.tris.len().u32();
+    }
+
+    if !model.couplings.is_empty() {
+        let mut link_pairs: Vec<[u32; 2]> = Vec::new();
+        let mut k = 0;
+        while k < model.couplings.len() {
+            let l = model.couplings.at(k);
+            link_pairs.push([l.node_id, l.cell_id]);
+            k += 1;
+        }
+        if !kernel::couplings_valid(&link_pairs, n_nodes, n_cells) {
+            return Err(String::from("kernel::couplings_valid failed: OOB index or duplicate manhole coupling"));
+        }
+    }
+    Ok(())
+}

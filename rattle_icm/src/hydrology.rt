@@ -1,0 +1,76 @@
+// Hydrology module matching Hong Kong DSD Stormwater Drainage Manual (SDM) and
+// HK-Flood-3D's MiniICM hydrology (SCS-CN rural loss, urban runoff coefficient,
+// Bransby-Williams Tc, and 2-stage linear reservoir routing).
+
+use crate::real::{rl, Real};
+
+/// Hong Kong 60-minute triangular/skewed design storm hyetograph peaking at t = 24 min
+/// (matches `designRainMmHr` in `hk-flood-3d/js/mini_icm_worker.js`).
+/// Total 60-min depth equals `rain_mm_hr` mm; zero rainfall during 60..90 min recession.
+pub fn design_rain_mm_hr(t_min: Real, rain_mm_hr: Real) -> Real {
+    let tm = t_min.get();
+    if tm <= 0.0 || tm >= 60.0 || rain_mm_hr.get() <= 0.0 {
+        return Real::ZERO;
+    }
+    let peak = rain_mm_hr * 2.0;
+    if tm < 24.0 {
+        peak * (tm / 24.0)
+    } else {
+        peak * ((60.0 - tm) / 36.0)
+    }
+}
+
+/// SCS Curve Number cumulative direct runoff (mm) for rural Hong Kong hillsides.
+/// Default HK vegetated hillside: `cn = 72.0`, `ia_ratio = 0.05`.
+pub fn scs_cn_runoff_mm(cum_rain_mm: Real, cn: Real, ia_ratio: Real) -> Real {
+    let cn_c = cn.clamp(rl(30.0), rl(99.5));
+    if cn_c.get() >= 99.5 {
+        return cum_rain_mm.max(Real::ZERO);
+    }
+    let s_mm = rl(25.4) * (rl(1000.0) / cn_c - 10.0);
+    let ia_mm = ia_ratio * s_mm;
+    let pe = (cum_rain_mm - ia_mm).max(Real::ZERO);
+    if pe.get() > 0.0 {
+        (pe * pe) / (pe + s_mm)
+    } else {
+        Real::ZERO
+    }
+}
+
+/// Bransby-Williams time of concentration (minutes) per HK DSD Stormwater Drainage Manual.
+pub fn bransby_williams_tc_min(area_ha: Real, flow_length_m: Real, slope: Real) -> Real {
+    let a_m2 = (area_ha * 10000.0).max(rl(100.0));
+    let h_pct = (slope * 100.0).max(rl(0.1));
+    let l_m = flow_length_m.max(rl(10.0));
+    let denom = h_pct.powf(rl(0.2)) * a_m2.powf(rl(0.1));
+    ((rl(0.14465) * l_m) / denom).max(rl(5.0))
+}
+
+/// Two-stage linear reservoir runoff router (Nash cascade, N=2) for subcatchment inflows.
+#[derive(Clone, Copy)]
+pub struct TwoStageReservoir {
+    pub k_s: Real,
+    pub s1_m3: Real,
+    pub s2_m3: Real,
+}
+
+impl TwoStageReservoir {
+    pub fn new(tc_min: Real) -> TwoStageReservoir {
+        TwoStageReservoir {
+            k_s: (tc_min * 30.0).max(rl(120.0)),
+            s1_m3: Real::ZERO,
+            s2_m3: Real::ZERO,
+        }
+    }
+
+    /// Advances the 2-stage reservoir by `dt` seconds given inflow `q_in_m3s` (m3/s),
+    /// returning routed outflow `q_out_m3s` (m3/s).
+    pub fn step(&mut self, q_in_m3s: Real, dt: Real) -> Real {
+        let denom = self.k_s + dt;
+        let q1 = (self.s1_m3 + q_in_m3s * dt) / denom;
+        self.s1_m3 = (self.s1_m3 + (q_in_m3s - q1) * dt).max(Real::ZERO);
+        let q2 = (self.s2_m3 + q1 * dt) / denom;
+        self.s2_m3 = (self.s2_m3 + (q1 - q2) * dt).max(Real::ZERO);
+        q2
+    }
+}

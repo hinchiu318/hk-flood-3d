@@ -1,0 +1,329 @@
+// Zero-dependency open-format model parser (.ricm text bundle) and exporters:
+// - Compact JSON diagnostic summary (for AI Agents & batch sweeps)
+// - 1D longitudinal profile CSV (Node ID, Chainage, Invert, Ground, Peak HGL, Peak Depth)
+// - 2D ESRI ASCII Grid (.asc) directly loadable into QGIS / GDAL
+
+use crate::at::At;
+use crate::bench::BenchOutcome;
+use crate::conv::{Strict, ToU32};
+use crate::model::{
+    Conduit1D, ConduitKind, CouplingLink, Grid2D, HydraulicModel, Network1D, Node1D, SimConfig,
+    SimMode, SimResult, Structure1D, StructureKind,
+};
+use crate::real::{rl, Real};
+
+/// Parses a plain-text `.ricm` open model file produced by `tools/extract_hk_model.py` or QGIS.
+///
+/// Record syntax (one whitespace-separated record per line, `#` comments ignored):
+///   `CONFIG <mode:1d|2d|1d2d> <duration_s> <rain_mm_hr> <tide_mpd>`
+///   `NODE <invert> <ground> <shaft_area> <catchment_m2> <runoff_c> <is_outfall:0|1> <flap:0|1> <x_m> <y_m>`
+///   `PIPE <us> <ds> <kind:0|1|2> <width_m> <height_m> <cells> <len_m> <us_il> <ds_il> <manning_n>`
+///   `STRUCT <us> <ds> <kind:weir|orifice|pump> <crest> <width_or_area> <coeff> <cap_m3s> <cut_in> <cut_out>`
+///   `GRID <nx> <ny> <dx_m> <dy_m>`
+///   `CELL <z_mpd> <active:0|1> <is_ocean:0|1> <is_rural:0|1> <manning_n>`
+///   `LINK <node_id> <cell_id> <crest_mpd> <weir_w> <weir_c> <orif_a> <orif_c>`
+pub fn parse_ricm_model(name: &str, text: &str) -> Result<HydraulicModel, String> {
+    let mut cfg = SimConfig::default_hk(SimMode::Coupled1D2D);
+    let mut nodes: Vec<Node1D> = Vec::new();
+    let mut conduits: Vec<Conduit1D> = Vec::new();
+    let mut structures: Vec<Structure1D> = Vec::new();
+    let mut couplings: Vec<CouplingLink> = Vec::new();
+
+    let mut has_grid = false;
+    let mut g_nx: usize = 0;
+    let mut g_ny: usize = 0;
+    let mut g_dx = rl(10.0);
+    let mut g_dy = rl(10.0);
+    let mut g_z: Vec<Real> = Vec::new();
+    let mut g_active: Vec<u8> = Vec::new();
+    let mut g_ocean: Vec<u8> = Vec::new();
+    let mut g_rural: Vec<u8> = Vec::new();
+    let mut g_n: Vec<Real> = Vec::new();
+
+    for raw_line in text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with("#") {
+            continue;
+        }
+        let toks = split_ws(line);
+        if toks.is_empty() {
+            continue;
+        }
+        let tag = toks.at(0).as_str();
+        if tag == "CONFIG" && toks.len() >= 5 {
+            cfg.mode = parse_mode(toks.at(1).as_str())?;
+            cfg.duration_s = rl(parse_f64_tok(toks.at(2).as_str())?);
+            cfg.rain_mm_hr = rl(parse_f64_tok(toks.at(3).as_str())?);
+            cfg.tide_mpd = rl(parse_f64_tok(toks.at(4).as_str())?);
+        } else if tag == "NODE" && toks.len() >= 10 {
+            nodes.push(Node1D {
+                invert_mpd: rl(parse_f64_tok(toks.at(1).as_str())?),
+                ground_mpd: rl(parse_f64_tok(toks.at(2).as_str())?),
+                shaft_area_m2: rl(parse_f64_tok(toks.at(3).as_str())?),
+                init_depth_m: Real::ZERO,
+                catchment_area_m2: rl(parse_f64_tok(toks.at(4).as_str())?),
+                runoff_coeff: rl(parse_f64_tok(toks.at(5).as_str())?),
+                is_outfall: parse_u32_tok(toks.at(6).as_str())? != 0,
+                flap_gate: parse_u32_tok(toks.at(7).as_str())? != 0,
+                outfall_stage_mpd: rl(-999.0),
+                x_m: rl(parse_f64_tok(toks.at(8).as_str())?),
+                y_m: rl(parse_f64_tok(toks.at(9).as_str())?),
+            });
+        } else if tag == "PIPE" && toks.len() >= 11 {
+            let k_raw = parse_u32_tok(toks.at(3).as_str())?;
+            let kind = if k_raw == 2 {
+                ConduitKind::BoxCulvert
+            } else if k_raw == 1 {
+                ConduitKind::MultiplePipes
+            } else {
+                ConduitKind::CircularPipe
+            };
+            conduits.push(Conduit1D {
+                us: parse_u32_tok(toks.at(1).as_str())?,
+                ds: parse_u32_tok(toks.at(2).as_str())?,
+                kind,
+                width_m: rl(parse_f64_tok(toks.at(4).as_str())?),
+                height_m: rl(parse_f64_tok(toks.at(5).as_str())?),
+                cells: parse_u32_tok(toks.at(6).as_str())?.max(1),
+                length_m: rl(parse_f64_tok(toks.at(7).as_str())?),
+                us_invert_mpd: rl(parse_f64_tok(toks.at(8).as_str())?),
+                ds_invert_mpd: rl(parse_f64_tok(toks.at(9).as_str())?),
+                manning_n: rl(parse_f64_tok(toks.at(10).as_str())?),
+            });
+        } else if tag == "STRUCT" && toks.len() >= 10 {
+            let sk = toks.at(3).as_str();
+            let kind = if sk == "orifice" {
+                StructureKind::Orifice
+            } else if sk == "pump" {
+                StructureKind::Pump
+            } else {
+                StructureKind::Weir
+            };
+            structures.push(Structure1D {
+                us: parse_u32_tok(toks.at(1).as_str())?,
+                ds: parse_u32_tok(toks.at(2).as_str())?,
+                kind,
+                crest_mpd: rl(parse_f64_tok(toks.at(4).as_str())?),
+                width_m: rl(parse_f64_tok(toks.at(5).as_str())?),
+                coeff: rl(parse_f64_tok(toks.at(6).as_str())?),
+                capacity_m3s: rl(parse_f64_tok(toks.at(7).as_str())?),
+                cut_in_mpd: rl(parse_f64_tok(toks.at(8).as_str())?),
+                cut_out_mpd: rl(parse_f64_tok(toks.at(9).as_str())?),
+            });
+        } else if tag == "GRID" && toks.len() >= 5 {
+            has_grid = true;
+            g_nx = parse_u32_tok(toks.at(1).as_str())? as usize;
+            g_ny = parse_u32_tok(toks.at(2).as_str())? as usize;
+            g_dx = rl(parse_f64_tok(toks.at(3).as_str())?);
+            g_dy = rl(parse_f64_tok(toks.at(4).as_str())?);
+        } else if tag == "CELL" && toks.len() >= 6 {
+            g_z.push(rl(parse_f64_tok(toks.at(1).as_str())?));
+            g_active.push(if parse_u32_tok(toks.at(2).as_str())? != 0 { 1 } else { 0 });
+            g_ocean.push(if parse_u32_tok(toks.at(3).as_str())? != 0 { 1 } else { 0 });
+            g_rural.push(if parse_u32_tok(toks.at(4).as_str())? != 0 { 1 } else { 0 });
+            g_n.push(rl(parse_f64_tok(toks.at(5).as_str())?));
+        } else if tag == "LINK" && toks.len() >= 8 {
+            couplings.push(CouplingLink {
+                node_id: parse_u32_tok(toks.at(1).as_str())?,
+                cell_id: parse_u32_tok(toks.at(2).as_str())?,
+                crest_mpd: rl(parse_f64_tok(toks.at(3).as_str())?),
+                weir_width_m: rl(parse_f64_tok(toks.at(4).as_str())?),
+                weir_coeff: rl(parse_f64_tok(toks.at(5).as_str())?),
+                orifice_area_m2: rl(parse_f64_tok(toks.at(6).as_str())?),
+                orifice_coeff: rl(parse_f64_tok(toks.at(7).as_str())?),
+            });
+        }
+    }
+
+    let grid2d = if has_grid {
+        let expected = g_nx.times(g_ny);
+        if g_z.len() != expected {
+            return Err(String::from("GRID cell count does not match nx * ny"));
+        }
+        Some(Grid2D {
+            nx: g_nx,
+            ny: g_ny,
+            dx: g_dx,
+            dy: g_dy,
+            z: g_z,
+            active: g_active,
+            is_ocean: g_ocean,
+            is_rural: g_rural,
+            manning_n: g_n,
+        })
+    } else {
+        None
+    };
+
+    Ok(HydraulicModel {
+        name: String::from(name),
+        config: cfg,
+        net1d: Network1D { nodes, conduits, structures },
+        grid2d,
+        mesh2d: None,
+        couplings,
+    })
+}
+
+pub fn parse_mode(s: &str) -> Result<SimMode, String> {
+    if s == "1d" {
+        Ok(SimMode::OneD)
+    } else if s == "2d" {
+        Ok(SimMode::TwoD)
+    } else if s == "1d2d" || s == "coupled" {
+        Ok(SimMode::Coupled1D2D)
+    } else {
+        Err(String::from("unknown mode (expected 1d, 2d, or 1d2d)"))
+    }
+}
+
+fn split_ws(s: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for ch in s.chars() {
+        if ch == ' ' || ch == '\t' || ch == '\r' {
+            if !cur.is_empty() {
+                out.push(cur);
+                cur = String::new();
+            }
+        } else {
+            cur.push(ch);
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+fn parse_u32_tok(s: &str) -> Result<u32, String> {
+    match s.parse::<u32>() {
+        Ok(v) => Ok(v),
+        Err(_) => Err(String::from("invalid u32 token in .ricm file")),
+    }
+}
+
+fn parse_f64_tok(s: &str) -> Result<f64, String> {
+    match s.parse::<f64>() {
+        Ok(v) => Ok(v),
+        Err(_) => Err(String::from("invalid f64 token in .ricm file")),
+    }
+}
+
+/// Formats a compact machine-readable JSON summary of a simulation result.
+pub fn format_result_json(model: &HydraulicModel, res: &SimResult) -> String {
+    let mb = res.mass_balance;
+    let mode_s = match model.config.mode {
+        SimMode::OneD => "1d",
+        SimMode::TwoD => "2d",
+        SimMode::Coupled1D2D => "1d2d",
+    };
+    format!(
+        "{{\"engine\":\"rattle-icm\",\"model\":\"{}\",\"mode\":\"{}\",\"kernel_verified\":{},\"steps\":{},\"nodes_1d\":{},\"conduits_1d\":{},\"couplings_1d2d\":{},\"surcharged_nodes\":{},\"peak_2d_depth_m\":{:.4},\"peak_2d_speed_ms\":{:.4},\"peak_2d_hazard\":{:.4},\"mass_balance\":{{\"storage_1d_start_m3\":{:.3},\"storage_2d_start_m3\":{:.3},\"rain_1d_in_m3\":{:.3},\"rain_2d_in_m3\":{:.3},\"coastal_in_m3\":{:.3},\"exchange_1d_to_2d_m3\":{:.3},\"exchange_2d_to_1d_m3\":{:.3},\"outfall_1d_out_m3\":{:.3},\"boundary_2d_out_m3\":{:.3},\"storage_1d_end_m3\":{:.3},\"storage_2d_end_m3\":{:.3},\"error_m3\":{:.6},\"error_pct\":{:.6}}}}}\n",
+        model.name,
+        mode_s,
+        res.kernel_verified,
+        res.steps,
+        model.net1d.nodes.len(),
+        model.net1d.conduits.len(),
+        model.couplings.len(),
+        res.surcharged_nodes,
+        res.peak_domain_depth_m.get(),
+        res.peak_domain_speed_ms.get(),
+        res.peak_domain_hazard.get(),
+        mb.storage_1d_start_m3.get(),
+        mb.storage_2d_start_m3.get(),
+        mb.rain_1d_in_m3.get(),
+        mb.rain_2d_in_m3.get(),
+        mb.coastal_in_m3.get(),
+        mb.exchange_1d_to_2d_m3.get(),
+        mb.exchange_2d_to_1d_m3.get(),
+        mb.outfall_1d_out_m3.get(),
+        mb.boundary_2d_out_m3.get(),
+        mb.storage_1d_end_m3.get(),
+        mb.storage_2d_end_m3.get(),
+        mb.error_m3.get(),
+        mb.error_pct.get()
+    )
+}
+
+/// Formats benchmark suite outcomes as JSON.
+pub fn format_bench_json(outcomes: &Vec<BenchOutcome>) -> String {
+    let mut s = String::from("{\"engine\":\"rattle-icm\",\"benchmarks\":[");
+    let mut i = 0;
+    while i < outcomes.len() {
+        if i > 0 {
+            s.push_str(",");
+        }
+        let b = outcomes.at(i);
+        s.push_str(&format!(
+            "{{\"name\":\"{}\",\"mode\":\"{}\",\"passed\":{},\"steps\":{},\"peak_1d_hgl_mpd\":{:.3},\"peak_2d_depth_m\":{:.4},\"exchange_1d_to_2d_m3\":{:.3},\"exchange_2d_to_1d_m3\":{:.3},\"mass_error_pct\":{:.6}}}",
+            b.name,
+            b.mode,
+            b.passed,
+            b.steps,
+            b.peak_1d_hgl_mpd.get(),
+            b.peak_2d_depth_m.get(),
+            b.exchange_1d_to_2d_m3.get(),
+            b.exchange_2d_to_1d_m3.get(),
+            b.mass_error_pct.get()
+        ));
+        i += 1;
+    }
+    s.push_str("]}\n");
+    s
+}
+
+/// Formats 1D longitudinal profile CSV (for plotting HGL vs ground & invert in Python/QGIS).
+pub fn format_1d_profile_csv(model: &HydraulicModel, res: &SimResult) -> String {
+    let mut s = String::from("node_id,x_m,y_m,invert_mpd,ground_mpd,peak_hgl_mpd,peak_depth_m,surcharged\n");
+    let mut i = 0;
+    while i < model.net1d.nodes.len() {
+        let nd = model.net1d.nodes.at(i);
+        let hgl = *res.peak_node_hgl_mpd.at(i);
+        let dep = *res.peak_node_depth_m.at(i);
+        let sur = if !nd.is_outfall && hgl.get() >= nd.ground_mpd.get() - 0.05 { 1 } else { 0 };
+        s.push_str(&format!(
+            "{},{:.2},{:.2},{:.3},{:.3},{:.3},{:.3},{}\n",
+            i,
+            nd.x_m.get(),
+            nd.y_m.get(),
+            nd.invert_mpd.get(),
+            nd.ground_mpd.get(),
+            hgl.get(),
+            dep.get(),
+            sur
+        ));
+        i += 1;
+    }
+    s
+}
+
+/// Formats 2D peak flood depth as an ESRI ASCII Grid (`.asc`) for direct drag-and-drop into QGIS.
+pub fn format_2d_ascii_grid(grid: &Grid2D, depths: &Vec<Real>) -> String {
+    let mut s = format!(
+        "ncols {}\nnrows {}\nxllcorner 0.0\nyllcorner 0.0\ncellsize {:.3}\nNODATA_value -9999\n",
+        grid.nx,
+        grid.ny,
+        grid.dx.get()
+    );
+    let mut r = 0;
+    while r < grid.ny {
+        let mut c = 0;
+        while c < grid.nx {
+            if c > 0 {
+                s.push(' ');
+            }
+            let idx = r.times(grid.nx).plus(c);
+            if *grid.active.at(idx) == 0 {
+                s.push_str("-9999");
+            } else {
+                s.push_str(&format!("{:.4}", depths.at(idx).get()));
+            }
+            c += 1;
+        }
+        s.push('\n');
+        r += 1;
+    }
+    s
+}

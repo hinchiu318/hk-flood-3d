@@ -1,0 +1,28 @@
+// Rattle ICM: Headless 1D, 2D, and coupled 1D/2D urban drainage & flood solver
+// written in Anthropic Rattle for HK-Flood-3D.
+//
+// Architecture mirrors `bob` (github.com/Bndrwe/bob):
+// - Every hydraulic module (`model`, `hydrology`, `solver1d`, `solver2d`, `coupling`, `bench`)
+//   is completely confined (zero IO, pure deterministic computation).
+// - Only `cli` (`#[unconfined]`) handles command-line arguments and file/stdout IO.
+// - Topology bounds, coupling uniqueness, and discrete mass conservation sit in `//kernel`,
+//   formally specified and proved in AnTT.
+
+#![targets("x86_64-linux")]
+
+mod at;
+mod bench;
+mod cli;
+mod conv;
+mod coupling;
+mod hydrology;
+mod io;
+mod model;
+mod real;
+mod solver1d;
+mod solver2d;
+
+#[unconfined]
+fn main() {
+    cli::run();
+}

@@ -1,0 +1,146 @@
+// IEEE-754 double-precision wrapper (`Real`) via `std::num::MaybeNan<f64>`.
+//
+// In plain Rattle, raw `f64` operators generate NaN-freedom proof goals on every arithmetic op.
+// Wrapping via `MaybeNan<f64>` (the same technique used by `bob`) keeps hydraulic PDE kernels
+// readable and fast while explicit guards (`clamp_nonneg`, `is_finite`, flux limiters) enforce
+// physical stability at runtime.
+
+use std::num::MaybeNan;
+use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
+
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+pub struct Real(pub f64);
+
+#[inline(always)]
+fn wide(x: f64) -> MaybeNan<f64> {
+    MaybeNan::new(x)
+}
+
+#[inline(always)]
+fn narrow(x: MaybeNan<f64>) -> f64 {
+    f64::from_bits(x.to_bits())
+}
+
+#[inline(always)]
+pub const fn rl(x: f64) -> Real {
+    Real(x)
+}
+
+macro_rules! impl_op {
+    ($Trait:ident $method:ident, $Assign:ident $assign:ident, $op:tt) => {
+        impl $Trait for Real {
+            type Output = Real;
+            #[inline(always)]
+            fn $method(self, other: Real) -> Real {
+                Real(narrow(wide(self.0) $op wide(other.0)))
+            }
+        }
+
+        impl $Trait<f64> for Real {
+            type Output = Real;
+            #[inline(always)]
+            fn $method(self, other: f64) -> Real {
+                Real(narrow(wide(self.0) $op wide(other)))
+            }
+        }
+
+        impl $Trait<Real> for f64 {
+            type Output = Real;
+            #[inline(always)]
+            fn $method(self, other: Real) -> Real {
+                Real(narrow(wide(self) $op wide(other.0)))
+            }
+        }
+
+        impl $Assign for Real {
+            #[inline(always)]
+            fn $assign(&mut self, other: Real) {
+                *self = *self $op other;
+            }
+        }
+
+        impl $Assign<f64> for Real {
+            #[inline(always)]
+            fn $assign(&mut self, other: f64) {
+                *self = *self $op other;
+            }
+        }
+    };
+}
+
+impl_op!(Add add, AddAssign add_assign, +);
+impl_op!(Sub sub, SubAssign sub_assign, -);
+impl_op!(Mul mul, MulAssign mul_assign, *);
+impl_op!(Div div, DivAssign div_assign, /);
+
+impl Neg for Real {
+    type Output = Real;
+    #[inline(always)]
+    fn neg(self) -> Real {
+        Real(narrow(-wide(self.0)))
+    }
+}
+
+impl Real {
+    pub const ZERO: Real = Real(0.0);
+    pub const ONE: Real = Real(1.0);
+
+    #[inline(always)]
+    pub fn get(self) -> f64 {
+        self.0
+    }
+
+    #[inline(always)]
+    pub fn abs(self) -> Real {
+        Real(self.0.abs())
+    }
+
+    #[inline(always)]
+    pub fn sqrt(self) -> Real {
+        if self.0 <= 0.0 {
+            Real::ZERO
+        } else {
+            Real(narrow(wide(self.0).sqrt()))
+        }
+    }
+
+    #[inline(always)]
+    pub fn powf(self, e: Real) -> Real {
+        if self.0 <= 0.0 {
+            Real::ZERO
+        } else {
+            Real(self.0.powf(e.0))
+        }
+    }
+
+    #[inline(always)]
+    pub fn min(self, other: Real) -> Real {
+        if other.0 < self.0 { other } else { self }
+    }
+
+    #[inline(always)]
+    pub fn max(self, other: Real) -> Real {
+        if other.0 > self.0 { other } else { self }
+    }
+
+    #[inline(always)]
+    pub fn clamp(self, lo: Real, hi: Real) -> Real {
+        self.max(lo).min(hi)
+    }
+
+    #[inline(always)]
+    pub fn is_finite(self) -> bool {
+        self.0.is_finite()
+    }
+
+    #[inline(always)]
+    pub fn to_u64_sat(self) -> u64 {
+        if !self.0.is_finite() || self.0 <= 0.0 {
+            0
+        } else if self.0 >= 1.8e19 {
+            18_000_000_000_000_000_000u64
+        } else {
+            std::num::casts::FloatCast::cast(self.0)
+        }
+    }
+}

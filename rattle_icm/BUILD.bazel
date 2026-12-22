@@ -1,0 +1,33 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# Headless 1D/2D/1D-2D hydraulic engine written in plain Rattle (`.rt`).
+#
+# - `//kernel`: formally verified Rattle crate with AnTT contracts (`requires` / `ensures`)
+#   covering 1D pipe topology bounds, 2D mesh bounds, 1D-2D coupling uniqueness, and
+#   integer-ledger mass-conservation transfers.
+# - `rattle_icm`: optimized static x86_64-linux binary (`o3 = True`), skipping full-program
+#   proofs for fast iteration.
+# - `rattle_icm_proved`: proves every operator, checked index, and float wrapper in `src/`
+#   safe, plus all `//kernel` contracts true.
+SOURCES = glob(["src/**/*.rt"])
+
+rattle_binary(
+    name = "rattle_icm",
+    srcs = SOURCES,
+    o3 = True,
+    proved = False,
+    deps = [
+        "//kernel",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_binary(
+    name = "rattle_icm_proved",
+    srcs = SOURCES,
+    root = "src/main.rt",
+    deps = [
+        "//kernel",
+        "@rattle//library/std",
+    ],
+)

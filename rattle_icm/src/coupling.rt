@@ -1,0 +1,283 @@
+// 1D-2D Bidirectional Manhole Coupling & Unified Simulation Driver (1D, 2D, and 1D/2D).
+//
+// At every timestep:
+// - Each coupled 1D manhole exchanges water with its underlying 2D surface cell via a
+//   smooth Weir + Orifice formulation driven by head difference `H_1D - H_2D`:
+//     * Surcharge (H_1D > max(z_crest, H_2D)): 1D pipe network overflows onto 2D surface.
+//     * Gully capture (H_2D > max(z_crest, H_1D)): 2D surface runoff drains into 1D pipes.
+// - Exchange volume is capped against available storage on the donor side AND checked through
+//   the formally verified `kernel::transfer_conserved` millilitre ledger so total 1D+2D mass
+//   is strictly conserved with zero underflow.
+
+use crate::at::{At, AtMut};
+use crate::conv::{ToF64, ToUsize};
+use crate::hydrology::design_rain_mm_hr;
+use crate::model::{
+    CouplingLink, Grid2D, HydraulicModel, MassBalance, Network1D, SimMode, SimResult,
+    validate_model_topology, G,
+};
+use crate::real::{rl, Real};
+use crate::solver1d::State1D;
+use crate::solver2d::{State2DGrid, State2DMesh};
+
+/// Exchanges water between 1D manholes and coupled structured 2D grid cells for one timestep `dt`.
+/// Returns `(vol_1d_to_2d_m3, vol_2d_to_1d_m3)`.
+pub fn step_coupling_grid(
+    net: &Network1D,
+    grid: &Grid2D,
+    links: &Vec<CouplingLink>,
+    s1d: &mut State1D,
+    s2d: &mut State2DGrid,
+    dt: Real,
+    h_min: Real,
+) -> (Real, Real) {
+    let cell_area = grid.dx * grid.dy;
+    let mut vol_1d_to_2d = Real::ZERO;
+    let mut vol_2d_to_1d = Real::ZERO;
+
+    let mut i = 0;
+    while i < links.len() {
+        let lk = links.at(i);
+        let n_id = lk.node_id.usize();
+        let c_id = lk.cell_id.usize();
+        let nd = net.nodes.at(n_id);
+        if !nd.is_outfall && *grid.active.at(c_id) != 0 {
+            let z_crest = lk.crest_mpd.max(*grid.z.at(c_id));
+            let h_1d = *s1d.hgl_node.at(n_id);
+            let h_2d_depth = *s2d.h.at(c_id);
+            let h_2d = (*grid.z.at(c_id)) + h_2d_depth;
+            let a_1d = *s1d.node_area.at(n_id);
+            let y_1d = *s1d.y_node.at(n_id);
+
+            let (q_ex, to_2d) = compute_manhole_exchange_m3s(lk, z_crest, h_1d, h_2d, h_min);
+            if q_ex.get() > 0.0 {
+                // Limit exchange to half the head-equalization volume per step to prevent ping-pong
+                let dh = (h_1d - h_2d).abs();
+                let eq_vol = rl(0.5) * dh * ((a_1d * cell_area) / (a_1d + cell_area).max(rl(1e-6)));
+                let req_vol = (q_ex * dt).min(eq_vol);
+
+                // Discrete millilitre ledger routed through formally verified kernel::transfer_conserved
+                let v1_ml = (y_1d * a_1d * 1_000_000.0).to_u64_sat();
+                let v2_ml = (h_2d_depth * cell_area * 1_000_000.0).to_u64_sat();
+                let d_ml = (req_vol * 1_000_000.0).to_u64_sat();
+                let (v1_new_ml, v2_new_ml) = kernel::transfer_conserved(v1_ml, v2_ml, d_ml, to_2d);
+
+                let moved_m3 = if to_2d {
+                    Real((v1_ml - v1_new_ml).f64()) * 1e-6
+                } else {
+                    Real((v2_ml - v2_new_ml).f64()) * 1e-6
+                };
+
+                if moved_m3.get() > 0.0 {
+                    if to_2d {
+                        let y_new = (y_1d - moved_m3 / a_1d).max(Real::ZERO);
+                        *s1d.y_node.at_mut(n_id) = y_new;
+                        *s1d.hgl_node.at_mut(n_id) = nd.invert_mpd + y_new;
+                        *s2d.h.at_mut(c_id) += moved_m3 / cell_area;
+                        vol_1d_to_2d += moved_m3;
+                    } else {
+                        let y_new = y_1d + moved_m3 / a_1d;
+                        *s1d.y_node.at_mut(n_id) = y_new;
+                        *s1d.hgl_node.at_mut(n_id) = nd.invert_mpd + y_new;
+                        *s2d.h.at_mut(c_id) = (h_2d_depth - moved_m3 / cell_area).max(Real::ZERO);
+                        vol_2d_to_1d += moved_m3;
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    (vol_1d_to_2d, vol_2d_to_1d)
+}
+
+/// Computes weir/orifice discharge magnitude (m3/s) and direction (`true` = 1D->2D surcharge).
+fn compute_manhole_exchange_m3s(
+    lk: &CouplingLink,
+    z_crest: Real,
+    h_1d: Real,
+    h_2d: Real,
+    h_min: Real,
+) -> (Real, bool) {
+    if h_1d.get() > h_2d.get() + h_min.get() && h_1d.get() > z_crest.get() + h_min.get() {
+        // Surcharge overflow (1D -> 2D)
+        let h_over = h_1d - z_crest;
+        let dh = h_1d - h_2d.max(z_crest);
+        let q_weir = lk.weir_coeff * lk.weir_width_m * h_over.powf(rl(1.5));
+        let q_orif = lk.orifice_coeff * lk.orifice_area_m2 * (G * 2.0 * dh).sqrt();
+        (q_weir.min(q_orif), true)
+    } else if h_2d.get() > h_1d.get() + h_min.get() && h_2d.get() > z_crest.get() + h_min.get() {
+        // Surface gully capture (2D -> 1D)
+        let h_over = h_2d - z_crest;
+        let dh = h_2d - h_1d.max(z_crest);
+        let q_weir = lk.weir_coeff * lk.weir_width_m * h_over.powf(rl(1.5));
+        let q_orif = lk.orifice_coeff * lk.orifice_area_m2 * (G * 2.0 * dh).sqrt();
+        (q_weir.min(q_orif), false)
+    } else {
+        (Real::ZERO, false)
+    }
+}
+
+/// Executes a complete 1D, 2D (structured or unstructured TIN), or coupled 1D/2D simulation.
+pub fn run_simulation(model: &HydraulicModel) -> Result<SimResult, String> {
+    // 1. Run formally verified //kernel topology & coupling checks before any PDE step
+    validate_model_topology(model)?;
+
+    let cfg = model.config;
+    let run_1d = cfg.mode == SimMode::OneD || cfg.mode == SimMode::Coupled1D2D;
+    let run_2d = cfg.mode == SimMode::TwoD || cfg.mode == SimMode::Coupled1D2D;
+
+    let mut s1d = State1D::init(&model.net1d, cfg.tide_mpd);
+    let mut s2d_grid = match model.grid2d {
+        Some(ref g) if run_2d => Some(State2DGrid::init(g, cfg.tide_mpd, cfg.h_min_m)),
+        _ => None,
+    };
+    let mut s2d_mesh = match model.mesh2d {
+        Some(ref m) if run_2d && s2d_grid.is_none() => Some(State2DMesh::init(m)),
+        _ => None,
+    };
+
+    let mut mb = MassBalance::zero();
+    if run_1d {
+        mb.storage_1d_start_m3 = s1d.total_storage_m3(&model.net1d);
+    }
+    if let (Some(ref g), Some(ref sg)) = (&model.grid2d, &s2d_grid) {
+        mb.storage_2d_start_m3 = sg.total_storage_m3(g);
+    } else if let (Some(ref m), Some(ref sm)) = (&model.mesh2d, &s2d_mesh) {
+        mb.storage_2d_start_m3 = sm.total_storage_m3(m);
+    }
+
+    let mut t_s = Real::ZERO;
+    let mut steps: usize = 0;
+
+    while t_s.get() < cfg.duration_s.get() - 1e-9 {
+        // Adaptive CFL timestep
+        let mut dt = cfg.dt_max_s;
+        if let (Some(ref g), Some(ref sg)) = (&model.grid2d, &s2d_grid) {
+            dt = dt.min(sg.cfl_dt(g, cfg.cfl, cfg.dt_min_s, cfg.dt_max_s));
+        } else if s2d_mesh.is_some() {
+            dt = dt.min(rl(0.25));
+        }
+        if run_1d {
+            dt = dt.min(rl(0.5));
+        }
+        if t_s.get() + dt.get() > cfg.duration_s.get() {
+            dt = cfg.duration_s - t_s;
+        }
+
+        let t_mid_min = (t_s + dt * 0.5) / 60.0;
+        let rain_now = design_rain_mm_hr(t_mid_min, cfg.rain_mm_hr);
+
+        // Advance 1D pipe network (with 2 substeps for sharp Preissmann slot celerity)
+        if run_1d {
+            let sub_dt = dt * 0.5;
+            s1d.step(&model.net1d, sub_dt, rain_now, cfg.tide_mpd, cfg.slot_ratio, cfg.h_min_m);
+            s1d.step(&model.net1d, sub_dt, rain_now, cfg.tide_mpd, cfg.slot_ratio, cfg.h_min_m);
+        }
+
+        // Advance 2D surface solver
+        if let (Some(ref g), Some(ref mut sg)) = (&model.grid2d, &mut s2d_grid) {
+            sg.step(g, dt, rain_now, cfg.tide_mpd, cfg.h_min_m, true);
+        } else if let (Some(ref m), Some(ref mut sm)) = (&model.mesh2d, &mut s2d_mesh) {
+            sm.step(m, dt, rain_now, cfg.h_min_m);
+        }
+
+        // 1D-2D bidirectional manhole exchange
+        if cfg.mode == SimMode::Coupled1D2D && !model.couplings.is_empty() {
+            if let (Some(ref g), Some(ref mut sg)) = (&model.grid2d, &mut s2d_grid) {
+                let (v12, v21) = step_coupling_grid(
+                    &model.net1d,
+                    g,
+                    &model.couplings,
+                    &mut s1d,
+                    sg,
+                    dt,
+                    cfg.h_min_m,
+                );
+                mb.exchange_1d_to_2d_m3 += v12;
+                mb.exchange_2d_to_1d_m3 += v21;
+            }
+        }
+
+        t_s += dt;
+        steps += 1;
+    }
+
+    // Finalize mass balance and summary metrics
+    if run_1d {
+        mb.rain_1d_in_m3 = s1d.vol_rain_in_m3;
+        mb.outfall_1d_out_m3 = s1d.vol_outfall_m3;
+        mb.storage_1d_end_m3 = s1d.total_storage_m3(&model.net1d);
+    }
+
+    let mut surcharged_nodes: usize = 0;
+    let mut n = 0;
+    while n < model.net1d.nodes.len() {
+        let nd = model.net1d.nodes.at(n);
+        if !nd.is_outfall && s1d.peak_hgl.at(n).get() >= nd.ground_mpd.get() - 0.05 {
+            surcharged_nodes += 1;
+        }
+        n += 1;
+    }
+
+    let mut peak_domain_depth = Real::ZERO;
+    let mut peak_domain_speed = Real::ZERO;
+    let mut peak_domain_hazard = Real::ZERO;
+    let mut peak_2d_depth: Vec<Real> = Vec::new();
+    let mut peak_2d_speed: Vec<Real> = Vec::new();
+    let mut peak_2d_hazard: Vec<Real> = Vec::new();
+
+    if let (Some(ref g), Some(sg)) = (&model.grid2d, s2d_grid) {
+        mb.rain_2d_in_m3 = sg.vol_rain_in_m3;
+        mb.coastal_in_m3 = sg.vol_coastal_in_m3;
+        mb.boundary_2d_out_m3 = sg.vol_bound_out_m3;
+        mb.storage_2d_end_m3 = sg.total_storage_m3(g);
+        let mut i = 0;
+        while i < sg.max_h.len() {
+            let mh = *sg.max_h.at(i);
+            let ms = *sg.max_spd.at(i);
+            let mz = *sg.max_haz.at(i);
+            if mh.get() > peak_domain_depth.get() { peak_domain_depth = mh; }
+            if ms.get() > peak_domain_speed.get() { peak_domain_speed = ms; }
+            if mz.get() > peak_domain_hazard.get() { peak_domain_hazard = mz; }
+            i += 1;
+        }
+        peak_2d_depth = sg.max_h;
+        peak_2d_speed = sg.max_spd;
+        peak_2d_hazard = sg.max_haz;
+    } else if let (Some(ref m), Some(sm)) = (&model.mesh2d, s2d_mesh) {
+        mb.rain_2d_in_m3 = sm.vol_rain_in_m3;
+        mb.boundary_2d_out_m3 = sm.vol_bound_out_m3;
+        mb.storage_2d_end_m3 = sm.total_storage_m3(m);
+        let mut i = 0;
+        while i < sm.max_h.len() {
+            let mh = *sm.max_h.at(i);
+            let ms = *sm.max_spd.at(i);
+            let mz = *sm.max_haz.at(i);
+            if mh.get() > peak_domain_depth.get() { peak_domain_depth = mh; }
+            if ms.get() > peak_domain_speed.get() { peak_domain_speed = ms; }
+            if mz.get() > peak_domain_hazard.get() { peak_domain_hazard = mz; }
+            i += 1;
+        }
+        peak_2d_depth = sm.max_h;
+        peak_2d_speed = sm.max_spd;
+        peak_2d_hazard = sm.max_haz;
+    }
+
+    mb.finalize();
+
+    Ok(SimResult {
+        steps,
+        peak_node_hgl_mpd: s1d.peak_hgl,
+        peak_node_depth_m: s1d.peak_depth,
+        peak_conduit_q_m3s: s1d.peak_q,
+        surcharged_nodes,
+        peak_2d_depth_m: peak_2d_depth,
+        peak_2d_speed_ms: peak_2d_speed,
+        peak_2d_hazard: peak_2d_hazard,
+        peak_domain_depth_m: peak_domain_depth,
+        peak_domain_speed_ms: peak_domain_speed,
+        peak_domain_hazard: peak_domain_hazard,
+        kernel_verified: true,
+        mass_balance: mb,
+    })
+}

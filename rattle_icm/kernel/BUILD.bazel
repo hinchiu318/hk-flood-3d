@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# Formally verified hydraulic safety & topology kernel in plain Rattle + AnTT.
+rattle_library(
+    name = "kernel",
+    deps = ["@rattle//library/std"],
+)

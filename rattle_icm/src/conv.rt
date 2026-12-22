@@ -1,0 +1,110 @@
+// Total checked numeric conversions and overflow-checked integer arithmetic for Rattle.
+
+use crate::real::Real;
+
+pub trait ToF64 {
+    fn f64(self) -> f64;
+}
+
+pub trait ToU32 {
+    fn u32(self) -> u32;
+}
+
+pub trait ToUsize {
+    fn usize(self) -> usize;
+}
+
+pub trait Strict {
+    fn plus(self, other: Self) -> Self;
+    fn minus(self, other: Self) -> Self;
+    fn times(self, other: Self) -> Self;
+}
+
+#[cold]
+#[inline(never)]
+fn overflow() -> ! {
+    panic!("rattle-icm: integer overflow")
+}
+
+impl ToF64 for u32 {
+    #[inline(always)]
+    fn f64(self) -> f64 {
+        self as f64
+    }
+}
+
+impl ToF64 for i32 {
+    #[inline(always)]
+    fn f64(self) -> f64 {
+        self as f64
+    }
+}
+
+impl ToF64 for usize {
+    #[inline(always)]
+    fn f64(self) -> f64 {
+        if self <= 0xffff_ffff {
+            (self as u32) as f64
+        } else {
+            let hi = ((self >> 32) & 0xffff_ffff) as u32;
+            let lo = (self & 0xffff_ffff) as u32;
+            (Real(hi as f64) * 4294967296.0 + (lo as f64)).0
+        }
+    }
+}
+
+impl ToF64 for u64 {
+    #[inline(always)]
+    fn f64(self) -> f64 {
+        if self <= 0xffff_ffff {
+            (self as u32) as f64
+        } else {
+            let hi = ((self >> 32) & 0xffff_ffff) as u32;
+            let lo = (self & 0xffff_ffff) as u32;
+            (Real(hi as f64) * 4294967296.0 + (lo as f64)).0
+        }
+    }
+}
+
+impl ToU32 for usize {
+    #[inline(always)]
+    fn u32(self) -> u32 {
+        if self > 0xffff_ffff {
+            overflow()
+        }
+        self as u32
+    }
+}
+
+impl ToUsize for u32 {
+    #[inline(always)]
+    fn usize(self) -> usize {
+        self as usize
+    }
+}
+
+impl Strict for usize {
+    #[inline(always)]
+    fn plus(self, other: Self) -> Self {
+        match self.checked_add(other) {
+            Some(v) => v,
+            None => overflow(),
+        }
+    }
+
+    #[inline(always)]
+    fn minus(self, other: Self) -> Self {
+        match self.checked_sub(other) {
+            Some(v) => v,
+            None => overflow(),
+        }
+    }
+
+    #[inline(always)]
+    fn times(self, other: Self) -> Self {
+        match self.checked_mul(other) {
+            Some(v) => v,
+            None => overflow(),
+        }
+    }
+}

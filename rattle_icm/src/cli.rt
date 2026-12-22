@@ -1,0 +1,194 @@
+// Command-line entrypoint for Rattle ICM (the sole `#[unconfined]` module doing IO).
+//
+// Usage:
+//   rattle-icm version
+//   rattle-icm bench [--json]
+//   rattle-icm check <model.ricm>
+//   rattle-icm run <model.ricm> [--mode 1d|2d|1d2d] [--rain <mm/hr>] [--tide <mPD>]
+//                  [--out-json <path>] [--out-1d-csv <path>] [--out-2d-asc <path>]
+
+use std::io::Write;
+
+use crate::at::At;
+use crate::bench::run_all_benchmarks;
+use crate::coupling::run_simulation;
+use crate::io::{
+    format_1d_profile_csv, format_2d_ascii_grid, format_bench_json, format_result_json,
+    parse_mode, parse_ricm_model,
+};
+use crate::model::validate_model_topology;
+use crate::real::rl;
+
+const VERSION: &str = "0.1.0";
+
+#[unconfined]
+fn write_stdout(s: &str) {
+    let _ = std::io::stdout().write_all(s.as_bytes());
+}
+
+#[unconfined]
+fn write_stderr(s: &str) {
+    let _ = std::io::stderr().write_all(s.as_bytes());
+}
+
+#[unconfined]
+fn write_text_file(path: &str, content: &str) -> Result<(), String> {
+    std::fs::write(path, content.as_bytes()).map_err(|_| String::from("failed writing output file"))
+}
+
+#[unconfined]
+pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 2 {
+        print_usage();
+        return;
+    }
+    let cmd = args.at(1).as_str();
+    if cmd == "version" || cmd == "--version" || cmd == "-V" {
+        write_stdout(&format!("rattle-icm {}\n", VERSION));
+        return;
+    }
+    if cmd == "bench" {
+        let outcomes = run_all_benchmarks();
+        write_stdout(&format_bench_json(&outcomes));
+        let mut all_ok = true;
+        let mut i = 0;
+        while i < outcomes.len() {
+            if !outcomes.at(i).passed {
+                all_ok = false;
+            }
+            i += 1;
+        }
+        if !all_ok {
+            std::process::exit(1);
+        }
+        return;
+    }
+    if cmd == "check" && args.len() >= 3 {
+        let path = args.at(2).as_str();
+        match std::fs::read_to_string(path) {
+            Ok(txt) => match parse_ricm_model(path, &txt) {
+                Ok(model) => match validate_model_topology(&model) {
+                    Ok(()) => {
+                        write_stdout(&format!(
+                            "{{\"status\":\"ok\",\"kernel_verified\":true,\"nodes_1d\":{},\"conduits_1d\":{},\"couplings_1d2d\":{}}}\n",
+                            model.net1d.nodes.len(),
+                            model.net1d.conduits.len(),
+                            model.couplings.len()
+                        ));
+                    }
+                    Err(e) => {
+                        write_stderr(&format!("error: {}\n", e));
+                        std::process::exit(1);
+                    }
+                },
+                Err(e) => {
+                    write_stderr(&format!("error: {}\n", e));
+                    std::process::exit(1);
+                }
+            },
+            Err(_) => {
+                write_stderr("error: failed reading model file\n");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+    if cmd == "run" && args.len() >= 3 {
+        let path = args.at(2).as_str();
+        let txt = match std::fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(_) => {
+                write_stderr("error: failed reading model file\n");
+                std::process::exit(1);
+            }
+        };
+        let mut model = match parse_ricm_model(path, &txt) {
+            Ok(m) => m,
+            Err(e) => {
+                write_stderr(&format!("error: {}\n", e));
+                std::process::exit(1);
+            }
+        };
+
+        let mut out_json = String::new();
+        let mut out_1d_csv = String::new();
+        let mut out_2d_asc = String::new();
+
+        let mut i = 3;
+        while i < args.len() {
+            let flag = args.at(i).as_str();
+            if flag == "--mode" && i + 1 < args.len() {
+                match parse_mode(args.at(i + 1).as_str()) {
+                    Ok(m) => model.config.mode = m,
+                    Err(e) => {
+                        write_stderr(&format!("error: {}\n", e));
+                        std::process::exit(1);
+                    }
+                }
+                i += 2;
+            } else if flag == "--rain" && i + 1 < args.len() {
+                if let Ok(v) = args.at(i + 1).parse::<f64>() {
+                    model.config.rain_mm_hr = rl(v);
+                }
+                i += 2;
+            } else if flag == "--tide" && i + 1 < args.len() {
+                if let Ok(v) = args.at(i + 1).parse::<f64>() {
+                    model.config.tide_mpd = rl(v);
+                }
+                i += 2;
+            } else if flag == "--out-json" && i + 1 < args.len() {
+                out_json = String::from(args.at(i + 1).as_str());
+                i += 2;
+            } else if flag == "--out-1d-csv" && i + 1 < args.len() {
+                out_1d_csv = String::from(args.at(i + 1).as_str());
+                i += 2;
+            } else if flag == "--out-2d-asc" && i + 1 < args.len() {
+                out_2d_asc = String::from(args.at(i + 1).as_str());
+                i += 2;
+            } else {
+                i += 1;
+            }
+        }
+
+        match run_simulation(&model) {
+            Ok(res) => {
+                let json = format_result_json(&model, &res);
+                write_stdout(&json);
+                if !out_json.is_empty() {
+                    let _ = write_text_file(&out_json, &json);
+                }
+                if !out_1d_csv.is_empty() {
+                    let csv = format_1d_profile_csv(&model, &res);
+                    let _ = write_text_file(&out_1d_csv, &csv);
+                }
+                if !out_2d_asc.is_empty() {
+                    if let Some(ref g) = model.grid2d {
+                        let asc = format_2d_ascii_grid(g, &res.peak_2d_depth_m);
+                        let _ = write_text_file(&out_2d_asc, &asc);
+                    }
+                }
+            }
+            Err(e) => {
+                write_stderr(&format!("error: {}\n", e));
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+
+    print_usage();
+}
+
+#[unconfined]
+fn print_usage() {
+    write_stdout(
+        "rattle-icm — Headless verified 1D/2D/1D-2D urban drainage solver for HK-Flood-3D\n\n\
+         Usage:\n\
+           rattle-icm version\n\
+           rattle-icm bench\n\
+           rattle-icm check <model.ricm>\n\
+           rattle-icm run <model.ricm> [--mode 1d|2d|1d2d] [--rain <mm/hr>] [--tide <mPD>]\n\
+                          [--out-json <file>] [--out-1d-csv <file>] [--out-2d-asc <file>]\n",
+    );
+}

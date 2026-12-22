@@ -1,0 +1,52 @@
+-- Specifications for Rattle ICM's verified hydraulic kernel (`kernel/src/lib.rt`).
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from native.List use get_elem?, get_or
+from std.List use Nodup
+
+-- 1D Pipe Network Topology -----------------------------------------------------------------------
+
+-- Every pipe [us, ds] connects two distinct valid node indices below `n`.
+abbrev pub PipeValid : ℕ → List ℕ → Type 0
+PipeValid n p =
+  (get_or p 0 0 < n) × (get_or p 1 0 < n) × (get_or p 0 0 ≢ get_or p 1 0)
+
+abbrev pub PipesValid : ℕ → List (List ℕ) → Type 0
+PipesValid _ [] = ⊤
+PipesValid n (p ∷ rest) = PipeValid n p × PipesValid n rest
+
+-- 2D Unstructured Triangular Mesh Topology -------------------------------------------------------
+
+-- Every triangle [a, b, c] names three distinct valid vertex indices below `n`.
+abbrev pub TriValid : ℕ → List ℕ → Type 0
+TriValid n t =
+  (get_or t 0 0 < n) × (get_or t 1 0 < n) × (get_or t 2 0 < n)
+  × (get_or t 0 0 ≢ get_or t 1 0) × (get_or t 1 0 ≢ get_or t 2 0) × (get_or t 2 0 ≢ get_or t 0 0)
+
+abbrev pub MeshInRange : ℕ → List (List ℕ) → Type 0
+MeshInRange _ [] = ⊤
+MeshInRange n (t ∷ rest) = TriValid n t × MeshInRange n rest
+
+-- 1D-2D Coupling Topology ------------------------------------------------------------------------
+
+-- Extracts the 1D manhole node index from each [node_id, cell_id] coupling pair.
+abbrev pub link_nodes : List (List ℕ) → List ℕ
+link_nodes [] = []
+link_nodes (l ∷ rest) = get_or l 0 0 ∷ link_nodes rest
+
+-- Every coupling [node_id, cell_id] names a valid 1D node (< n1) and valid 2D cell (< n2).
+abbrev pub CouplingInRange : ℕ → ℕ → List ℕ → Type 0
+CouplingInRange n1 n2 l = (get_or l 0 0 < n1) × (get_or l 1 0 < n2)
+
+abbrev pub CouplingsInRange : ℕ → ℕ → List (List ℕ) → Type 0
+CouplingsInRange _ _ [] = ⊤
+CouplingsInRange n1 n2 (l ∷ rest) = CouplingInRange n1 n2 l × CouplingsInRange n1 n2 rest
+
+-- All couplings are in range AND no 1D manhole is bound more than once.
+abbrev pub CouplingsValid : ℕ → ℕ → List (List ℕ) → Type 0
+CouplingsValid n1 n2 links =
+  CouplingsInRange n1 n2 links × Nodup (link_nodes links)

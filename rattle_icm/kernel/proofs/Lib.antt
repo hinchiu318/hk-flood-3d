@@ -1,0 +1,79 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from native.List use
+    elements, lengths, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, get_or_of_mem
+from std.List use Mem, Nodup, Nodup-nil, Nodup-cons, Perm, append-nil, append_assoc
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from std.Logic use ∥∥₁_elim
+from std.HLevel use ⊥_prop
+from Rattle.core.specs.Traits.Cmp use nat_cmp, Greater
+from Rattle.kernel.specs use link_nodes
+from Rattle.kernel.crate.needs use couplings_valid-returns-goal
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+
+pub ruleset default_tactic = (auto, with_elements, with_lists, elements, lengths, append-nil, append_assoc)
+
+-- Integer order: "not greater" implies less-than-or-equal.
+pub le-of-not-greater : (x y : ℕ) → (nat_cmp x y ≡ Greater → ⊥) → x ≤ y
+le-of-not-greater x y h =
+  let c : (y < x) ⊎ (x ≤ y) = omega in
+  elim c [ inl lt ↦ absurd (h (grind lt)) | inr le ↦ le ]
+
+-- An index holding a value is strictly below the list's length.
+pub at-lt : {A : Type 0} (l : List A) (i : ℕ) {x : A} → get_elem? l i ≡ Some x → i < length l
+at-lt l i e =
+  let c : (i < length l) ⊎ (length l ≤ i) = omega in
+  elim c [ inl lt ↦ lt | inr ge ↦ absurd (grind (get_elem?-eq-none l ge, e)) ]
+
+-- A list whose elements strictly increase with index has no duplicates.
+pub strict-nodup : (l : List ℕ)
+    → ((i j x y : ℕ) → i < j → get_elem? l i ≡ Some x → get_elem? l j ≡ Some y → x < y)
+    → Nodup l
+strict-nodup [] h = Nodup-nil
+strict-nodup (a ∷ l) h =
+  let fresh : Mem a l → ⊥ = λ m. ∥∥₁_elim (get_or_of_mem l a m) ⊥_prop λ w.
+        let at : get_elem? l w.0 ≡ Some a = get_elem?-eq-get_or l a w.1 ∙ ap Some w.2 in
+        absurd (omega (h 0 (suc w.0) a a omega refl at)) in
+  (Nodup-cons).1 (fresh, strict-nodup l (λ i j x y lt ex ey. h (suc i) (suc j) x y omega ex ey))
+
+-- After sorting extracted 1D node IDs, seeing no equal neighbours implies the sorted list
+-- strictly increases, hence has no duplicates. Permutation preserves `Nodup` back to `link_nodes`.
+pub couplings_valid-returns {𝓁} : couplings_valid-returns-goal {𝓁}
+couplings_valid-returns known _ =
+  let K = known.borrow-deref_mut.new in
+  let N = link_nodes known.args.links.now in
+  let a = known.deref_mut.ensures.after in
+  let old-is : known.deref_mut.result.old ≡ N =
+      known.deref_mut.ensures.before ∙ known.link_nodes-nodes.ensures.value in
+  let p1 : Perm known.deref_mut.result.old K =
+      subst (λ (l : List ℕ). Perm known.deref_mut.result.old l) a known.sort_unstable.ensures.permutes in
+  let pNK : Perm N K = subst (λ (l : List ℕ). Perm l K) old-is p1 in
+  let len-i : length K ≤ known.loop-i.i = omega (known.loop-i-test.is, known.len.ensures.value) in
+  let sorted : (i j x y : ℕ) → i < j → get_elem? K i ≡ Some x → get_elem? K j ≡ Some y → x ≤ y =
+      λ i j x y lt ex ey. le-of-not-greater x y (known.sort_unstable.ensures.sorts i j x y lt
+          (subst (λ (l : List ℕ). get_elem? l i ≡ Some x) (sym a) ex)
+          (subst (λ (l : List ℕ). get_elem? l j ≡ Some y) (sym a) ey)) in
+  let strict : (i j x y : ℕ) → i < j → get_elem? K i ≡ Some x → get_elem? K j ≡ Some y → x < y =
+      λ i j x y lt ex ey.
+        let jl : j < length K = at-lt K j ey in
+        let z = get_or K (suc i) 0 in
+        let ez : get_elem? K (suc i) ≡ Some z = get_elem?-eq-get_or K 0 (omega (lt, jl)) in
+        let apart : x ≢ z = known.loop-i.invariant.1 i x z (omega (lt, jl, len-i)) ex ez in
+        let xz : x ≤ z = sorted i (suc i) x z omega ex ez in
+        let c : (suc i ≡ j) ⊎ (suc i < j) = omega in
+        let zy : z ≤ y = elim c [
+            inl same ↦
+              let zy-eq : z ≡ y = grind (same, ez, ey) in
+              omega zy-eq
+          | inr more ↦ sorted (suc i) j z y more ez ey
+          ] in
+        omega (apart, xz, zy) in
+  ((known.couplings_in_range.ensures.value).0 known.if-not-couplings_in_range.is,
+   Perm.nodup (Perm.symm pNK) (strict-nodup K strict))

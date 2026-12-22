@@ -1,0 +1,51 @@
+// Checked indexing for data-driven indices in confined Rattle code.
+//
+// In plain Rattle, `v[i]` requires a compile-time proof that `i < v.len()`.
+// Where bounds depend on runtime model files (node IDs, cell IDs, pipe arrays),
+// `.at(i)` and `.at_mut(i)` check bounds via `.get()` / `.get_mut()` and panic
+// cleanly on out-of-range access, matching Rust semantics while keeping `rattle_icm_proved`
+// proof obligations tractable.
+
+pub trait At<T> {
+    fn at(&self, i: usize) -> &T;
+}
+
+pub trait AtMut<T> {
+    fn at_mut(&mut self, i: usize) -> &mut T;
+}
+
+impl<T> At<T> for Vec<T> {
+    #[inline(always)]
+    fn at(&self, i: usize) -> &T {
+        match self.get(i) {
+            Some(x) => x,
+            None => out_of_range(),
+        }
+    }
+}
+
+impl<'a, T> At<T> for &'a [T] {
+    #[inline(always)]
+    fn at(&self, i: usize) -> &T {
+        match self.get(i) {
+            Some(x) => x,
+            None => out_of_range(),
+        }
+    }
+}
+
+impl<T> AtMut<T> for Vec<T> {
+    #[inline(always)]
+    fn at_mut(&mut self, i: usize) -> &mut T {
+        match self.get_mut(i) {
+            Some(x) => x,
+            None => out_of_range(),
+        }
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn out_of_range() -> ! {
+    panic!("rattle-icm: index out of range")
+}

@@ -1,0 +1,13 @@
+"""Rattle ICM — Headless verified 1D/2D urban drainage & flood solver for HK-Flood-3D.
+
+Rattle is not on the Bazel Central Registry, so this module takes it from a checkout of
+https://github.com/anthropics/rattle at third_party/rattle (a symbolic link is fine).
+"""
+
+module(name = "rattle_icm")
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "third_party/rattle/rattle",
+)

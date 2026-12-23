@@ -3497,3 +3497,138 @@ body.theme-light .icm-cap-alert.is-ok { color: #047857; }
     font-size: 10.5px;
   }
 }
+
+/* In ICM Engineer Mode, hide the older MiniICM 2D card so Rattle ICM sits cleanly at the top */
+body.icm-engineer-mode .mini-icm-card:not(.rattle-icm-card):not(.icm-trace-card) {
+  display: none;
+}
+
+/* InfoWorks-style Bottom Hydraulic Profile Dock (Long Section) */
+.icm-profile-dock {
+  position: fixed;
+  left: 368px;
+  right: 16px;
+  bottom: 14px;
+  z-index: 26;
+  border-radius: 13px;
+  background: var(--bg-glass-strong);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+.icm-profile-dock.hidden {
+  display: none;
+}
+body.inspector-open .icm-profile-dock {
+  right: 396px;
+}
+.icm-prof-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  flex-wrap: wrap;
+}
+.icm-prof-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.icm-prof-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.icm-prof-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+  white-space: nowrap;
+}
+.icm-prof-badge.is-est {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fbbf24;
+}
+.icm-prof-ctrls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.icm-prof-branches {
+  display: flex;
+  gap: 4px;
+}
+.icm-prof-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.8px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.icm-prof-body {
+  padding: 8px 12px 9px;
+}
+.icm-prof-svg {
+  width: 100%;
+  height: 185px;
+  display: block;
+}
+.icm-prof-strip {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.icm-prof-chip {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.58);
+  color: var(--text-primary);
+  font-size: 10.2px;
+  cursor: pointer;
+  text-align: left;
+  line-height: 1.3;
+}
+.icm-prof-chip:hover {
+  border-color: #38bdf8;
+}
+.icm-prof-chip.is-selected {
+  border-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.16);
+}
+.icm-prof-chip.is-surcharged {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.16);
+}
+body.theme-light .icm-prof-chip {
+  background: rgba(241, 245, 249, 0.94);
+}
+.rattle-scope-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 5px;
+}
+@media (max-width: 980px) {
+  .icm-profile-dock {
+    left: 10px;
+    right: 10px;
+  }
+}

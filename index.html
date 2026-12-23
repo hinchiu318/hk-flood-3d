@@ -23,7 +23,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" /></noscript>
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=35" />
+  <link rel="stylesheet" href="./css/styles.css?v=36" />
 </head>
 <body class="theme-dark">
   <!-- Zero-Delay Startup Loading Screen -->
@@ -98,6 +98,21 @@
   <div id="icmToolbar" class="icm-toolbar hidden" role="toolbar" aria-label="Rattle ICM Engineering Toolbar">
     <div class="icm-tb-group">
       <span class="icm-tb-brand">RATTLE ICM</span>
+      <select id="icmTbDistrict" class="icm-tb-select" title="District / 2D Flood Map Study Area">
+        <option value="viewport">🔍 目前地圖範圍 (整區 2D)</option>
+        <option value="wong_tai_sin">🏘️ 黃大仙 / 鑽石山</option>
+        <option value="chai_wan">🏘️ 柴灣 / 小西灣</option>
+        <option value="kowloon_city">🏘️ 九龍城 / 啟德</option>
+        <option value="sham_shui_po">🏘️ 深水埗 / 長沙灣</option>
+        <option value="mong_kok">🏘️ 旺角 / 油麻地</option>
+        <option value="central">🏘️ 中環 / 上環</option>
+        <option value="wan_chai">🏘️ 灣仔 / 跑馬地</option>
+        <option value="tsuen_wan">🏘️ 荃灣 / 葵涌</option>
+        <option value="sha_tin">🏘️ 沙田 / 城門河</option>
+        <option value="tai_po">🏘️ 大埔 / 林村河</option>
+        <option value="yuen_long">🏘️ 元朗市中心</option>
+        <option value="tai_o">🏘️ 大澳</option>
+      </select>
       <select id="icmTbRp" class="icm-tb-select" title="Return Period">
         <option value="2">2年一遇</option>
         <option value="5">5年一遇</option>
@@ -118,16 +133,34 @@
         <option value="1440">24h</option>
       </select>
     </div>
-    <div id="icmTbSelection" class="icm-tb-sel">點擊任何藍色渠管或沙井，即時追蹤上游管網及集水區</div>
+    <div id="icmTbSelection" class="icm-tb-sel">揀選區域直接跑整區 2D+1D，或點擊任何藍色渠管查閱上游水力縱剖面</div>
     <div class="icm-tb-actions">
+      <button id="icmToolbarRunBtn" class="icm-tb-btn is-primary" type="button" title="Run Whole-District 2D Flood Map + 1D Pipe Network">⚡ 模擬整區 2D+1D</button>
+      <button id="icmProfileBtn" class="icm-tb-btn" type="button" disabled title="Open Selected Pipe + Upstream Hydraulic Profile">📈 上游水力縱剖面</button>
       <button id="icmTraceUpBtn" class="icm-tb-btn" type="button" disabled title="Trace Upstream Connected Pipe Network">⬆ 上游管網</button>
-      <button id="icmTraceDownBtn" class="icm-tb-btn" type="button" disabled title="Trace Downstream Trunk to Outfall">⬇ 下游至海口</button>
-      <button id="icmTraceCatchBtn" class="icm-tb-btn" type="button" disabled title="Trace Upstream Catchment & Flood Analysis">🗺️ 上游集水區</button>
-      <button id="icmToolbarRunBtn" class="icm-tb-btn is-primary" type="button" disabled title="Run Rattle ICM 1D/2D on Traced System">⚡ 跑 1D/2D</button>
+      <button id="icmTraceCatchBtn" class="icm-tb-btn" type="button" disabled title="Trace Upstream Catchment & Bottleneck Check">🗺️ 上游集水區</button>
       <button id="icmToggleFloodBtn" class="icm-tb-btn" type="button" title="Toggle Territory-Wide Flood Layer Opacity">🌊 全港水浸</button>
-      <button id="icmToolbarClearBtn" class="icm-tb-btn" type="button" title="Clear Trace & Rattle ICM Overlay">✕</button>
+      <button id="icmToolbarClearBtn" class="icm-tb-btn" type="button" title="Clear Trace, Profile & Rattle ICM Overlay">✕</button>
     </div>
   </div>
+
+  <!-- InfoWorks-style Bottom Hydraulic Profile Dock (Long Section: Upstream -> Selected Pipe -> Downstream) -->
+  <section id="icmProfileDock" class="icm-profile-dock hidden" aria-label="Hydraulic Profile (Long Section)">
+    <div class="icm-prof-head">
+      <div class="icm-prof-title-wrap">
+        <span class="icm-tb-brand">LONG SECTION</span>
+        <span id="icmProfTitle" class="icm-prof-title">上游水力縱剖面圖 (Hydraulic Profile)</span>
+        <span id="icmProfBadge" class="icm-prof-badge">READY</span>
+      </div>
+      <div class="icm-prof-ctrls">
+        <div id="icmProfBranches" class="icm-prof-branches"></div>
+        <label class="icm-prof-chk"><input id="icmProfInclDn" type="checkbox" checked /> <span>包含下游</span></label>
+        <button id="icmProfExportSvg" class="icm-tb-btn" type="button">⬇ SVG</button>
+        <button id="icmProfCloseBtn" class="icm-tb-btn" type="button">✕</button>
+      </div>
+    </div>
+    <div id="icmProfBody" class="icm-prof-body"></div>
+  </section>
 
   <!-- Left 3D Controls & Discovery Sidebar -->
   <aside id="sidebar" class="sidebar">
@@ -394,6 +427,6 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script type="module" src="./js/app.js?v=35"></script>
+  <script type="module" src="./js/app.js?v=36"></script>
 </body>
 </html>

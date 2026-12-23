@@ -92,6 +92,9 @@ const state = {
     batchStatus: "idle", // "idle" | "running" | "ready" | "error"
     traceStatus: "idle", // "idle" | "loading" | "ready" | "error"
     mode: "1d2d", // "1d" | "2d" | "1d2d"
+    scope: "district", // "district" | "viewport" | "catchment"
+    districtKey: "viewport", // "viewport" or HK_DISTRICTS key
+    districts: [],
     returnPeriod: 50, // 2, 5, 10, 20, 50, 100, 200, 500
     durationMin: 60, // 15, 30, 60, 120, 240, 360, 1440
     pipeTheme: "util", // "q" | "util" | "surcharge"
@@ -103,6 +106,10 @@ const state = {
     floodDimMode: 0, // 0=full territory flood, 1=dimmed 25%, 2=hidden
     icmSelection: null, // { type: "pipe"|"manhole", id, fid, label, lat, lng }
     traceResult: null,
+    profileResult: null,
+    profileBranchIdx: 0,
+    profileInclDn: true,
+    lastRunId: "",
     pinKey: "",
     result: null,
     batchResult: null,
@@ -1803,10 +1810,10 @@ function openStormPipePopup(props, lngLat, lineCoords = null) {
       </div>
       ${tideHtml}
       <div class="pipe-popup-icm-grid">
+        <button type="button" class="pipe-popup-icm-btn is-accent" data-icm-act="profile" data-fid="${escapeHtml(fid)}" data-lat="${lngLat.lat.toFixed(5)}" data-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(tc ? "📈 上游水力縱剖面" : "📈 Hydraulic Profile")}</button>
         <button type="button" class="pipe-popup-icm-btn" data-icm-act="upstream" data-fid="${escapeHtml(fid)}" data-lat="${lngLat.lat.toFixed(5)}" data-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(tc ? "⬆ 追蹤上游管網" : "⬆ Upstream Pipes")}</button>
-        <button type="button" class="pipe-popup-icm-btn" data-icm-act="downstream" data-fid="${escapeHtml(fid)}" data-lat="${lngLat.lat.toFixed(5)}" data-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(tc ? "⬇ 下游至海口" : "⬇ Downstream")}</button>
         <button type="button" class="pipe-popup-icm-btn" data-icm-act="catchment" data-fid="${escapeHtml(fid)}" data-lat="${lngLat.lat.toFixed(5)}" data-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(tc ? "🗺️ 上游集水區" : "🗺️ Catchment")}</button>
-        <button type="button" class="pipe-popup-icm-btn is-accent" data-icm-act="run" data-fid="${escapeHtml(fid)}" data-lat="${lngLat.lat.toFixed(5)}" data-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(tc ? "⚡ 跑 Rattle 1D/2D" : "⚡ Run 1D/2D")}</button>
+        <button type="button" class="pipe-popup-icm-btn is-accent" data-icm-act="run" data-fid="${escapeHtml(fid)}" data-lat="${lngLat.lat.toFixed(5)}" data-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(tc ? "⚡ 模擬整區 2D+1D" : "⚡ Run District 2D+1D")}</button>
       </div>
       <div class="pipe-popup-note">${escapeHtml(t.pipePopupFootnote)}</div>
     </div>`;
@@ -1900,10 +1907,10 @@ function openStormManholePopup(props, lngLat) {
       <div class="pipe-popup-conn-title">${escapeHtml(tc ? `連接 CSDI 渠管（${connected.length} 條）` : `Connected CSDI Conduits (${connected.length})`)}</div>
       <div class="pipe-popup-conn-list">${connHtml}</div>
       <div class="pipe-popup-icm-grid">
+        <button type="button" class="pipe-popup-icm-btn is-accent" data-icm-act="profile" data-fid="${escapeHtml(firstConnFid)}" data-lat="${lat.toFixed(5)}" data-lng="${lon.toFixed(5)}">${escapeHtml(tc ? "📈 上游水力縱剖面" : "📈 Hydraulic Profile")}</button>
         <button type="button" class="pipe-popup-icm-btn" data-icm-act="upstream" data-fid="${escapeHtml(firstConnFid)}" data-lat="${lat.toFixed(5)}" data-lng="${lon.toFixed(5)}">${escapeHtml(tc ? "⬆ 追蹤上游管網" : "⬆ Upstream Pipes")}</button>
-        <button type="button" class="pipe-popup-icm-btn" data-icm-act="downstream" data-fid="${escapeHtml(firstConnFid)}" data-lat="${lat.toFixed(5)}" data-lng="${lon.toFixed(5)}">${escapeHtml(tc ? "⬇ 下游至海口" : "⬇ Downstream")}</button>
         <button type="button" class="pipe-popup-icm-btn" data-icm-act="catchment" data-fid="${escapeHtml(firstConnFid)}" data-lat="${lat.toFixed(5)}" data-lng="${lon.toFixed(5)}">${escapeHtml(tc ? "🗺️ 上游集水區" : "🗺️ Catchment")}</button>
-        <button type="button" class="pipe-popup-icm-btn is-accent" data-icm-act="run" data-fid="${escapeHtml(firstConnFid)}" data-lat="${lat.toFixed(5)}" data-lng="${lon.toFixed(5)}">${escapeHtml(tc ? "⚡ 跑 Rattle 1D/2D" : "⚡ Run 1D/2D")}</button>
+        <button type="button" class="pipe-popup-icm-btn is-accent" data-icm-act="run" data-fid="${escapeHtml(firstConnFid)}" data-lat="${lat.toFixed(5)}" data-lng="${lon.toFixed(5)}">${escapeHtml(tc ? "⚡ 模擬整區 2D+1D" : "⚡ Run District 2D+1D")}</button>
       </div>
     </div>`;
 
@@ -1947,12 +1954,22 @@ function openRattlePipePopup(props, lngLat) {
   if (!map || !pipePopup) return;
   const tc = state.lang === "tc";
   const st = Number(props?.sur_state) || 0;
+  const fid = String(props?.fid || "");
   const stLbl = st === 2 ? (tc ? "🚨 溢流頂水" : "🚨 Flooded") : st === 1 ? (tc ? "⚠️ 滿管有壓" : "⚠️ Pressurized") : (tc ? "✅ 明渠無壓" : "✅ Free-Surface");
+  state.rattleIcm.icmSelection = {
+    type: "pipe",
+    id: fid || "PIPE",
+    fid,
+    label: `${tc ? "1D 渠管" : "1D Pipe"} ${fid} (Ø ${Number(props?.w_mm || 0)} mm)`,
+    lat: lngLat.lat,
+    lng: lngLat.lng
+  };
+  syncIcmToolbar();
   const html = `
     <div class="pipe-popup">
       <div class="pipe-popup-head">
         <span class="pipe-popup-badge ${st === 2 ? "is-surcharged" : ""}">${escapeHtml(tc ? "Rattle ICM 1D 渠管結果" : "Rattle ICM 1D Conduit")}</span>
-        <span class="pipe-popup-id">${escapeHtml(String(props?.fid || "--"))}</span>
+        <span class="pipe-popup-id">${escapeHtml(fid || "--")}</span>
       </div>
       <div class="pipe-popup-grid">
         <span class="pipe-popup-lbl">${escapeHtml(tc ? "流態" : "Flow State")}</span><span class="pipe-popup-val">${escapeHtml(stLbl)}</span>
@@ -1962,9 +1979,14 @@ function openRattlePipePopup(props, lngLat) {
         <span class="pipe-popup-lbl">${escapeHtml(tc ? "管網使用率 (Q / Q_full)" : "Utilization (Q / Q_full)")}</span><span class="pipe-popup-val" style="${Number(props?.util_pct || 0) >= 95 ? "color:#f87171;" : ""}">${Number(props?.util_pct || 0).toFixed(1)}%</span>
         <span class="pipe-popup-lbl">${escapeHtml(tc ? "最高流速 (Peak v)" : "Peak Velocity")}</span><span class="pipe-popup-val">${Number(props?.peak_v || 0).toFixed(2)} m/s</span>
       </div>
+      <div class="pipe-popup-icm-grid">
+        <button type="button" class="pipe-popup-icm-btn is-accent" data-icm-act="profile" data-fid="${escapeHtml(fid)}" data-lat="${lngLat.lat.toFixed(5)}" data-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(tc ? "📈 上游水力縱剖面" : "📈 Upstream Profile")}</button>
+        <button type="button" class="pipe-popup-icm-btn" data-icm-act="catchment" data-fid="${escapeHtml(fid)}" data-lat="${lngLat.lat.toFixed(5)}" data-lng="${lngLat.lng.toFixed(5)}">${escapeHtml(tc ? "🗺️ 上游集水區" : "🗺️ Catchment")}</button>
+      </div>
     </div>`;
   hoverPopup?.remove();
   pipePopup.setLngLat(lngLat).setHTML(html).addTo(map);
+  bindPipePopupActions();
 }
 
 function bindPipePopupActions() {
@@ -1981,9 +2003,11 @@ function bindPipePopupActions() {
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
       if (state.rattleIcm.appMode !== "icm") setAppMode("icm", false);
       inspectCustomPoint(lat, lng, null, false);
-      if (act === "run") {
-        await runIcmTrace("both", lat, lng, fid);
-        document.getElementById("rattleRunBtn")?.click();
+      if (act === "profile") {
+        await openIcmHydraulicProfile(lat, lng, fid, 0);
+      } else if (act === "run") {
+        await executeRattleIcmRun(lat, lng, null);
+        await openIcmHydraulicProfile(lat, lng, fid, 0);
       } else {
         await runIcmTrace(act, lat, lng, fid);
         setTimeout(() => {
@@ -3089,19 +3113,298 @@ function syncIcmToolbar() {
       selEl.classList.add("has-sel");
     } else {
       selEl.textContent = tc
-        ? "點擊任何藍色渠管或沙井，即時追蹤上游管網及集水區"
-        : "Click any blue stormwater pipe or manhole to trace upstream network & catchment";
+        ? "揀選區域直接跑整區 2D+1D，或點擊任何藍色渠管查閱上游水力縱剖面"
+        : "Pick a district to run Whole-District 2D+1D, or click any pipe for Upstream Hydraulic Profile";
       selEl.classList.remove("has-sel");
     }
   }
-  for (const id of ["icmTraceUpBtn", "icmTraceDownBtn", "icmTraceCatchBtn", "icmToolbarRunBtn"]) {
+  const runTbBtn = document.getElementById("icmToolbarRunBtn");
+  if (runTbBtn) {
+    runTbBtn.disabled = ri.status === "running" || ri.batchStatus === "running";
+    runTbBtn.textContent = ri.status === "running"
+      ? (tc ? "⏳ 整區求解中…" : "⏳ Solving District…")
+      : (tc ? "⚡ 模擬整區 2D+1D" : "⚡ Run District 2D+1D");
+  }
+  for (const id of ["icmProfileBtn", "icmTraceUpBtn", "icmTraceCatchBtn"]) {
     const b = document.getElementById(id);
     if (b) b.disabled = !hasSel;
   }
   const dir = ri.traceResult?.direction;
+  document.getElementById("icmProfileBtn")?.classList.toggle("active", Boolean(ri.profileResult));
   document.getElementById("icmTraceUpBtn")?.classList.toggle("active", dir === "upstream" || dir === "both");
-  document.getElementById("icmTraceDownBtn")?.classList.toggle("active", dir === "downstream" || dir === "both");
   document.getElementById("icmTraceCatchBtn")?.classList.toggle("active", dir === "catchment" || dir === "both");
+}
+
+function closeIcmProfileDock() {
+  state.rattleIcm.profileResult = null;
+  document.getElementById("icmProfileDock")?.classList.add("hidden");
+  if (map) {
+    if (map.getLayer("icm-profile-branch-layer")) map.removeLayer("icm-profile-branch-layer");
+    if (map.getSource("icm-profile-branch-src")) map.removeSource("icm-profile-branch-src");
+  }
+  syncIcmToolbar();
+}
+
+function renderIcmProfileDock() {
+  const pr = state.rattleIcm.profileResult;
+  const dock = document.getElementById("icmProfileDock");
+  if (!dock) return;
+  if (!pr || !Array.isArray(pr.profile) || pr.profile.length < 2) {
+    dock.classList.add("hidden");
+    return;
+  }
+  const tc = state.lang === "tc";
+  dock.classList.remove("hidden");
+
+  const titleEl = document.getElementById("icmProfTitle");
+  const badgeEl = document.getElementById("icmProfBadge");
+  const brEl = document.getElementById("icmProfBranches");
+  const bodyEl = document.getElementById("icmProfBody");
+
+  const pts = pr.profile;
+  if (titleEl) {
+    titleEl.textContent = tc
+      ? `所選渠管 ★ ${pr.selected_fid} 及上游水力縱剖面（共 ${pts.length} 個沙井 · 總長 ${pr.total_length_m}m · 上游總計 ${pr.upstream_pipes_total} 條渠）`
+      : `Hydraulic Profile ★ ${pr.selected_fid} + Upstream (${pts.length} MHs · ${pr.total_length_m}m · ${pr.upstream_pipes_total} upstream pipes)`;
+  }
+  if (badgeEl) {
+    badgeEl.textContent = pr.is_simulated
+      ? (tc ? `LIVE 1D/2D 模擬 Peak HGL · ${pr.return_period}年` : `LIVE 1D/2D Peak HGL · ${pr.return_period}yr`)
+      : (tc ? `初步估算 HGL (${pr.return_period}年) · 按「模擬整區 2D+1D」升級` : `Screening HGL (${pr.return_period}yr)`);
+    badgeEl.classList.toggle("is-est", !pr.is_simulated);
+  }
+  if (brEl) {
+    brEl.innerHTML = (pr.branches || [])
+      .map(
+        (b, idx) =>
+          `<button type="button" class="icm-tb-btn ${idx === pr.active_branch_idx ? "active" : ""}" data-prof-branch="${idx}">${escapeHtml(tc ? `上游支線 ${idx + 1} (${b.length_m}m)` : `Branch ${idx + 1} (${b.length_m}m)`)}</button>`
+      )
+      .join("");
+    brEl.querySelectorAll("[data-prof-branch]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const sel = state.rattleIcm.icmSelection;
+        if (sel) openIcmHydraulicProfile(sel.lat, sel.lng, sel.fid, Number(b.dataset.profBranch));
+      });
+    });
+  }
+
+  // Build Large InfoWorks-style Hydraulic Profile SVG
+  const w = 920, h = 190, pl = 48, prPad = 24, pt = 18, pb = 32;
+  const maxCh = Math.max(10, pts[pts.length - 1].chainage_m || 10);
+  const zs = [];
+  for (const p of pts) zs.push(p.ground_mpd, p.invert_mpd, p.soffit_mpd, p.peak_hgl_mpd);
+  const zMin = Math.floor((Math.min(...zs) - 0.8) * 2) / 2;
+  const zMax = Math.ceil((Math.max(...zs) + 1.0) * 2) / 2;
+  const zSpan = Math.max(2.0, zMax - zMin);
+  const sx = (ch) => pl + (ch / maxCh) * (w - pl - prPad);
+  const sy = (z) => pt + (1 - (z - zMin) / zSpan) * (h - pt - pb);
+
+  // Horizontal grid lines
+  let gridSvg = "";
+  for (let k = 0; k <= 4; k++) {
+    const zv = zMin + (zSpan * k) / 4;
+    const y = sy(zv).toFixed(1);
+    gridSvg += `<line x1="${pl}" y1="${y}" x2="${w - prPad}" y2="${y}" stroke="rgba(148,163,184,0.16)" stroke-width="1"/>
+                <text x="${pl - 5}" y="${Number(y) + 3}" text-anchor="end" fill="#94a3b8" font-size="9.5">${zv.toFixed(1)}m</text>`;
+  }
+
+  // Pipe barrel polygons (between soffit & invert), water fill polygons (between Peak HGL & invert), selected highlight
+  let barrelsSvg = "";
+  let waterSvg = "";
+  let selBandSvg = "";
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const x1 = sx(a.chainage_m).toFixed(1), x2 = sx(b.chainage_m).toFixed(1);
+    const yS1 = sy(a.soffit_mpd).toFixed(1), yS2 = sy(b.soffit_mpd).toFixed(1);
+    const yI1 = sy(a.invert_mpd).toFixed(1), yI2 = sy(b.invert_mpd).toFixed(1);
+    const yH1 = sy(a.peak_hgl_mpd).toFixed(1), yH2 = sy(b.peak_hgl_mpd).toFixed(1);
+    const isSel = a.is_selected_pipe;
+    barrelsSvg += `<polygon points="${x1},${yS1} ${x2},${yS2} ${x2},${yI2} ${x1},${yI1}" fill="${isSel ? "rgba(251,191,36,0.34)" : "rgba(100,116,139,0.45)"}" stroke="${isSel ? "#fbbf24" : "#94a3b8"}" stroke-width="${isSel ? 2.2 : 1.1}"/>`;
+    const isSurSeg = a.surcharged || b.surcharged;
+    waterSvg += `<polygon points="${x1},${yH1} ${x2},${yH2} ${x2},${yI2} ${x1},${yI1}" fill="${isSurSeg ? "rgba(239,68,68,0.32)" : "rgba(56,189,248,0.32)"}"/>`;
+    if (isSel) {
+      selBandSvg = `<rect x="${x1}" y="${pt}" width="${Math.max(6, Number(x2) - Number(x1)).toFixed(1)}" height="${h - pt - pb}" fill="rgba(251,191,36,0.10)" stroke="#fbbf24" stroke-dasharray="4,3" stroke-width="1.2"/>
+                    <text x="${((Number(x1) + Number(x2)) * 0.5).toFixed(1)}" y="${pt + 11}" text-anchor="middle" fill="#fbbf24" font-size="9.5" font-weight="800">★ ${escapeHtml(a.pipe_fid)} (Ø${a.pipe_w_mm})</text>`;
+    }
+  }
+
+  // Manhole vertical shafts & labels
+  let shaftsSvg = "";
+  const stepLbl = Math.max(1, Math.ceil(pts.length / 8));
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    const x = sx(p.chainage_m).toFixed(1);
+    const yG = sy(p.ground_mpd).toFixed(1);
+    const yI = sy(p.invert_mpd).toFixed(1);
+    const yH = sy(p.peak_hgl_mpd).toFixed(1);
+    shaftsSvg += `<line x1="${x}" y1="${yG}" x2="${x}" y2="${yI}" stroke="rgba(203,213,225,0.45)" stroke-width="1.4"/>`;
+    if (p.surcharged) {
+      shaftsSvg += `<circle cx="${x}" cy="${yH}" r="4.2" fill="#ef4444" stroke="#ffffff" stroke-width="1.2"/>`;
+    }
+    if (i % stepLbl === 0 || i === pts.length - 1 || p.is_selected_pipe) {
+      shaftsSvg += `<text x="${x}" y="${h - 16}" text-anchor="middle" fill="${p.is_selected_pipe ? "#fbbf24" : "#cbd5e1"}" font-size="8.5" font-weight="${p.is_selected_pipe ? "700" : "400"}">${escapeHtml(p.mh_id)}</text>
+                    <text x="${x}" y="${h - 5}" text-anchor="middle" fill="#64748b" font-size="8">${Math.round(p.chainage_m)}m</text>`;
+    }
+  }
+
+  const ptsG = pts.map((p) => `${sx(p.chainage_m).toFixed(1)},${sy(p.ground_mpd).toFixed(1)}`).join(" ");
+  const ptsH = pts.map((p) => `${sx(p.chainage_m).toFixed(1)},${sy(p.peak_hgl_mpd).toFixed(1)}`).join(" ");
+
+  const svgStr = `
+    <svg id="icmProfSvgEl" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" class="icm-prof-svg">
+      ${gridSvg}
+      ${selBandSvg}
+      ${waterSvg}
+      ${barrelsSvg}
+      ${shaftsSvg}
+      <polyline fill="none" stroke="#34d399" stroke-width="1.8" stroke-dasharray="5,3" points="${ptsG}"/>
+      <polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="${ptsH}"/>
+    </svg>`;
+
+  const stripHtml = pts
+    .map((p, idx) => {
+      const cls = p.is_selected_pipe ? "is-selected" : p.surcharged ? "is-surcharged" : "";
+      const pipeInfo = p.pipe_fid ? `${p.pipe_fid} · Ø${p.pipe_w_mm} · ${p.util_pct}%` : (tc ? "終點沙井" : "End MH");
+      return `<button type="button" class="icm-prof-chip ${cls}" data-prof-pan="${idx}">
+        <div><b>${p.is_selected_pipe ? "★ " : ""}${escapeHtml(p.mh_id)}</b> (${Math.round(p.chainage_m)}m)</div>
+        <div>CL ${p.ground_mpd} · IL ${p.invert_mpd} · HGL <b style="color:${p.surcharged ? "#f87171" : "#38bdf8"};">${p.peak_hgl_mpd}m</b></div>
+        <div style="opacity:0.8;">${escapeHtml(pipeInfo)}</div>
+      </button>`;
+    })
+    .join("");
+
+  if (bodyEl) {
+    bodyEl.innerHTML = `${svgStr}<div class="icm-prof-strip">${stripHtml}</div>`;
+    bodyEl.querySelectorAll("[data-prof-pan]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const pt = pts[Number(btn.dataset.profPan)];
+        if (pt && map) {
+          map.easeTo({ center: [pt.lon, pt.lat], zoom: Math.max(map.getZoom(), 16.5), duration: 500 });
+          setStormwaterSelection(null, [pt.lon, pt.lat]);
+        }
+      });
+    });
+  }
+}
+
+async function openIcmHydraulicProfile(lat, lng, fid = "", branchIdx = 0) {
+  const ri = state.rattleIcm;
+  try {
+    const tideInfo = getMiniIcmTideInfo(lat, lng, null);
+    const resp = await fetch("./api/rattle-icm/profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lat,
+        lng,
+        fid,
+        includeDownstream: ri.profileInclDn,
+        branchIdx,
+        runId: ri.lastRunId || "",
+        returnPeriod: ri.returnPeriod,
+        durationMin: ri.durationMin,
+        climateUpliftPct: getActiveClimateUpliftPct(),
+        tideMpd: Number(tideInfo.tideMpd) || 2.3
+      })
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);
+    ri.profileResult = data;
+    ri.profileBranchIdx = data.active_branch_idx || 0;
+    // Highlight the exact profiled upstream branch on the 3D map
+    if (map && isStormwaterStyleReady() && data.branchPipesGeoJSON) {
+      const src = map.getSource("icm-profile-branch-src");
+      if (!src) map.addSource("icm-profile-branch-src", { type: "geojson", data: data.branchPipesGeoJSON });
+      else src.setData(data.branchPipesGeoJSON);
+      if (!map.getLayer("icm-profile-branch-layer")) {
+        map.addLayer({
+          id: "icm-profile-branch-layer",
+          type: "line",
+          source: "icm-profile-branch-src",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#22d3ee", "line-width": 7, "line-opacity": 0.95 }
+        });
+      }
+    }
+    renderIcmProfileDock();
+    syncIcmToolbar();
+  } catch (err) {
+    console.warn("Failed building hydraulic profile:", err);
+  }
+}
+
+async function executeRattleIcmRun(latOverride = null, lngOverride = null, coastalSample = null) {
+  const ri = state.rattleIcm;
+  if (ri.status === "running" || ri.batchStatus === "running") return;
+  stopRattlePlayback();
+  const token = ++ri.runToken;
+  ri.status = "running";
+  ri.errorMsg = "";
+  syncIcmToolbar();
+  refreshActiveInspector();
+
+  const center = map ? map.getCenter() : { lat: 22.341, lng: 114.194 };
+  const lat = Number.isFinite(latOverride) ? latOverride : ri.icmSelection?.lat ?? state.customPin?.lat ?? center.lat;
+  const lng = Number.isFinite(lngOverride) ? lngOverride : ri.icmSelection?.lng ?? state.customPin?.lng ?? center.lng;
+  const pinKey = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+
+  let scope = ri.scope;
+  let districtKey = "";
+  let bbox = null;
+  if (ri.districtKey && ri.districtKey !== "viewport") {
+    scope = "district";
+    districtKey = ri.districtKey;
+  } else if (scope === "viewport" && map) {
+    const b = map.getBounds();
+    bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+  }
+
+  try {
+    const tideInfo = getMiniIcmTideInfo(lat, lng, coastalSample);
+    const resp = await fetch("./api/rattle-icm/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lat,
+        lng,
+        mode: ri.mode,
+        scope,
+        districtKey,
+        bbox,
+        returnPeriod: ri.returnPeriod,
+        durationMin: ri.durationMin,
+        climateUpliftPct: getActiveClimateUpliftPct(),
+        tideMpd: Number(tideInfo.tideMpd) || 2.3
+      })
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);
+    if (ri.runToken !== token) return;
+    ri.status = "ready";
+    ri.pinKey = pinKey;
+    ri.lastRunId = data.run_id || "";
+    ri.viewMode = "peak";
+    ri.frameIdx = 0;
+    ri.result = data;
+    ensureRattleIcmLayers();
+    // Ensure right inspector is open so user sees whole-district results immediately
+    if (!state.selectedId && !state.customPin) {
+      inspectCustomPoint(lat, lng, null, false);
+    } else {
+      refreshActiveInspector();
+    }
+    syncIcmToolbar();
+    // If a pipe is already selected, refresh its Hydraulic Profile with live simulated Peak HGL!
+    if (ri.icmSelection) {
+      openIcmHydraulicProfile(ri.icmSelection.lat, ri.icmSelection.lng, ri.icmSelection.fid, ri.profileBranchIdx);
+    }
+  } catch (err) {
+    if (ri.runToken !== token) return;
+    ri.status = "error";
+    ri.errorMsg = err?.message || "Rattle ICM run failed";
+    syncIcmToolbar();
+    refreshActiveInspector();
+  }
 }
 
 function clearIcmTraceOverlay() {
@@ -3350,7 +3653,8 @@ async function probeRattleIcmHealth() {
     }
     const d = await resp.json();
     state.rattleIcm.available = d?.status === "ok";
-    state.rattleIcm.engine = d?.engine || "rattle-icm-full-catchment";
+    state.rattleIcm.engine = d?.engine || "rattle-icm-district-1d2d";
+    state.rattleIcm.districts = Array.isArray(d?.districts) ? d.districts : [];
     refreshActiveInspector();
   } catch {
     state.rattleIcm.available = false;
@@ -3698,7 +4002,7 @@ function buildRattleIcmCardHtml(lat, lng, isOcean, coastalSample) {
   const ri = state.rattleIcm;
   const tc = state.lang === "tc";
   const pinKey = `${lat.toFixed(5)},${lng.toFixed(5)}`;
-  const hasHere = ri.result && ri.pinKey === pinKey;
+  const hasHere = Boolean(ri.result);
   const tideInfo = getMiniIcmTideInfo(lat, lng, coastalSample);
   const tideVal = Number(tideInfo.tideMpd) || 2.3;
   const upliftPct = getActiveClimateUpliftPct();
@@ -3738,10 +4042,19 @@ function buildRattleIcmCardHtml(lat, lng, isOcean, coastalSample) {
       .map((d) => `<button type="button" class="clim-chip ${ri.durationMin === d.m ? "active" : ""}" data-rattle-dur="${d.m}">${d.l}</button>`)
       .join("");
 
+    const scopes = [
+      { id: "district", lbl: tc ? "🏘️ 整區範圍" : "🏘️ District" },
+      { id: "viewport", lbl: tc ? "🔍 目前畫面" : "🔍 Map View" },
+      { id: "catchment", lbl: tc ? "🗺️ 單一集水區" : "🗺️ Catchment" }
+    ];
+    const scopeBtns = scopes
+      .map((s) => `<button type="button" class="clim-chip ${ri.scope === s.id ? "active" : ""}" data-rattle-scope="${s.id}">${escapeHtml(s.lbl)}</button>`)
+      .join("");
+
     const busy = ri.status === "running" || ri.batchStatus === "running";
     const runLabel = ri.status === "running"
-      ? (tc ? "⏳ 追蹤全集水區及求解中…" : "⏳ Tracing & Solving…")
-      : (tc ? "⚡ 模擬整個集水區" : "⚡ Run Full Catchment");
+      ? (tc ? "⏳ 正在求解整區 2D+1D…" : "⏳ Solving District…")
+      : (tc ? "⚡ 執行整區 Rattle ICM 模擬" : "⚡ Run Rattle ICM 2D+1D");
     const batchLabel = ri.batchStatus === "running"
       ? (tc ? "⏳ 批量計算中…" : "⏳ Batch Running…")
       : (tc ? "📊 批量對比 (2/10/50/200年)" : "📊 Batch (2/10/50/200yr)");
@@ -3774,7 +4087,7 @@ function buildRattleIcmCardHtml(lat, lng, isOcean, coastalSample) {
 
       resHtml = `
         <div class="rattle-catch-banner">
-          ${escapeHtml(tc ? `全集水區：${r.catchment?.area_km2} km² (${r.catchment?.area_ha} ha) · 暴雨總量 ${r.storm?.total_rain_mm} mm (峰值 ${r.storm?.peak_intensity_mm_hr} mm/h)` : `Full Catchment: ${r.catchment?.area_km2} km² · Total Rain ${r.storm?.total_rain_mm} mm (Peak ${r.storm?.peak_intensity_mm_hr} mm/h)`)}
+          ${escapeHtml(tc ? `${r.scope_label || "模擬範圍"}：${r.catchment?.area_km2} km² (${r.catchment?.area_ha} ha) · 暴雨總量 ${r.storm?.total_rain_mm} mm (峰值 ${r.storm?.peak_intensity_mm_hr} mm/h)` : `${r.scope_label || "Study Area"}: ${r.catchment?.area_km2} km² · Total Rain ${r.storm?.total_rain_mm} mm (Peak ${r.storm?.peak_intensity_mm_hr} mm/h)`)}
         </div>
         <div class="rattle-theme-bar">
           <span class="rattle-theme-lbl">${escapeHtml(tc ? "1D 主題" : "1D Theme")}</span>
@@ -3819,7 +4132,7 @@ function buildRattleIcmCardHtml(lat, lng, isOcean, coastalSample) {
     }
 
     let batchHtml = "";
-    if (ri.batchResult && ri.pinKey === pinKey && Array.isArray(ri.batchResult.rows)) {
+    if (ri.batchResult && Array.isArray(ri.batchResult.rows)) {
       const br = ri.batchResult;
       batchHtml = `
         <div class="rattle-batch-wrap">
@@ -3856,6 +4169,8 @@ function buildRattleIcmCardHtml(lat, lng, isOcean, coastalSample) {
 
     bodyHtml = `
       <div class="rattle-mode-row">${modeBtns}</div>
+      <div class="rattle-sub-lbl">${escapeHtml(tc ? "模擬範圍 (Study Area · 整區 2D 水浸圖)" : "Study Area (Whole-District 2D Flood Map)")}</div>
+      <div class="rattle-scope-row">${scopeBtns}</div>
       <div class="rattle-sub-lbl">${escapeHtml(tc ? "DSD SDM 設計暴雨重現期 (Return Period)" : "DSD SDM Return Period")}</div>
       <div class="rattle-rp-grid">${rpBtns}</div>
       <div class="rattle-sub-lbl">${escapeHtml(tc ? "暴雨歷時 (Storm Duration · Chicago 芝加哥雨型)" : "Storm Duration (Chicago Profile)")}</div>
@@ -3892,6 +4207,19 @@ function bindRattleIcmCardEvents(body, lat, lng, coastalSample) {
     btn.addEventListener("click", () => {
       if (ri.status === "running" || ri.batchStatus === "running") return;
       ri.mode = btn.dataset.rattleMode;
+      refreshActiveInspector();
+    });
+  });
+
+  body.querySelectorAll("[data-rattle-scope]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (ri.status === "running" || ri.batchStatus === "running") return;
+      ri.scope = btn.dataset.rattleScope;
+      if (ri.scope === "viewport") {
+        ri.districtKey = "viewport";
+        const sel = document.getElementById("icmTbDistrict");
+        if (sel) sel.value = "viewport";
+      }
       refreshActiveInspector();
     });
   });
@@ -3979,44 +4307,8 @@ function bindRattleIcmCardEvents(body, lat, lng, coastalSample) {
     refreshActiveInspector();
   });
 
-  body.querySelector("#rattleRunBtn")?.addEventListener("click", async () => {
-    if (ri.status === "running" || ri.batchStatus === "running") return;
-    stopRattlePlayback();
-    const token = ++ri.runToken;
-    ri.status = "running";
-    ri.errorMsg = "";
-    refreshActiveInspector();
-    try {
-      const tideInfo = getMiniIcmTideInfo(lat, lng, coastalSample);
-      const resp = await fetch("./api/rattle-icm/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          lat,
-          lng,
-          mode: ri.mode,
-          returnPeriod: ri.returnPeriod,
-          durationMin: ri.durationMin,
-          climateUpliftPct: getActiveClimateUpliftPct(),
-          tideMpd: Number(tideInfo.tideMpd) || 2.3
-        })
-      });
-      const data = await resp.json();
-      if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);
-      if (ri.runToken !== token) return;
-      ri.status = "ready";
-      ri.pinKey = pinKey;
-      ri.viewMode = "peak";
-      ri.frameIdx = 0;
-      ri.result = data;
-      ensureRattleIcmLayers();
-      refreshActiveInspector();
-    } catch (err) {
-      if (ri.runToken !== token) return;
-      ri.status = "error";
-      ri.errorMsg = err?.message || "Rattle ICM run failed";
-      refreshActiveInspector();
-    }
+  body.querySelector("#rattleRunBtn")?.addEventListener("click", () => {
+    executeRattleIcmRun(lat, lng, coastalSample);
   });
 
   body.querySelector("#rattleBatchBtn")?.addEventListener("click", async () => {
@@ -6064,42 +6356,78 @@ function bindUI() {
   document.getElementById("appModeOverviewBtn")?.addEventListener("click", () => setAppMode("overview", false));
   document.getElementById("appModeIcmBtn")?.addEventListener("click", () => setAppMode("icm", true));
 
+  document.getElementById("icmTbDistrict")?.addEventListener("change", (e) => {
+    const val = e.target.value || "viewport";
+    state.rattleIcm.districtKey = val;
+    if (val === "viewport") {
+      state.rattleIcm.scope = "viewport";
+    } else {
+      state.rattleIcm.scope = "district";
+      const d = (state.rattleIcm.districts || []).find((x) => x.key === val);
+      if (d && map && Array.isArray(d.bbox) && d.bbox.length === 4) {
+        map.fitBounds([[d.bbox[0], d.bbox[1]], [d.bbox[2], d.bbox[3]]], { padding: 70, maxZoom: 15.2, duration: 850 });
+      }
+    }
+    refreshActiveInspector();
+  });
+
   document.getElementById("icmTbRp")?.addEventListener("change", (e) => {
     const rp = Number(e.target.value) || 50;
     state.rattleIcm.returnPeriod = rp;
-    // Sync left panel territory-wide Return Period when matching chip exists
     if (state.climate && [2, 5, 10, 20, 50, 100, 200].includes(rp)) {
       state.climate.returnPeriod = String(rp);
       renderSurgeControls();
       updateLiDARFloodOverlay(true);
     }
     if (state.rattleIcm.traceResult) runIcmTrace(state.rattleIcm.traceResult.direction || "both");
-    else refreshActiveInspector();
+    if (state.rattleIcm.profileResult && state.rattleIcm.icmSelection) {
+      const s = state.rattleIcm.icmSelection;
+      openIcmHydraulicProfile(s.lat, s.lng, s.fid, state.rattleIcm.profileBranchIdx);
+    }
+    refreshActiveInspector();
   });
   document.getElementById("icmTbDur")?.addEventListener("change", (e) => {
     state.rattleIcm.durationMin = Number(e.target.value) || 60;
     if (state.rattleIcm.traceResult) runIcmTrace(state.rattleIcm.traceResult.direction || "both");
-    else refreshActiveInspector();
+    refreshActiveInspector();
+  });
+  document.getElementById("icmProfileBtn")?.addEventListener("click", () => {
+    const sel = state.rattleIcm.icmSelection;
+    if (sel) openIcmHydraulicProfile(sel.lat, sel.lng, sel.fid, 0);
   });
   document.getElementById("icmTraceUpBtn")?.addEventListener("click", () => runIcmTrace("upstream"));
-  document.getElementById("icmTraceDownBtn")?.addEventListener("click", () => runIcmTrace("downstream"));
   document.getElementById("icmTraceCatchBtn")?.addEventListener("click", () => runIcmTrace("catchment"));
-  document.getElementById("icmToolbarRunBtn")?.addEventListener("click", async () => {
-    const sel = state.rattleIcm.icmSelection;
-    if (!sel) return;
-    inspectCustomPoint(sel.lat, sel.lng, null, false);
-    if (!state.rattleIcm.traceResult) await runIcmTrace("both", sel.lat, sel.lng, sel.fid);
-    document.getElementById("rattleRunBtn")?.click();
+  document.getElementById("icmToolbarRunBtn")?.addEventListener("click", () => {
+    executeRattleIcmRun(null, null, null);
   });
   document.getElementById("icmToggleFloodBtn")?.addEventListener("click", () => {
     state.rattleIcm.floodDimMode = (state.rattleIcm.floodDimMode + 1) % 3;
     applyIcmFloodDimMode();
   });
   document.getElementById("icmToolbarClearBtn")?.addEventListener("click", () => {
+    closeIcmProfileDock();
     clearIcmTraceOverlay();
     clearRattleIcmOverlay();
     clearStormwaterSelection();
     pipePopup?.remove();
+  });
+
+  // Bottom Hydraulic Profile Dock controls
+  document.getElementById("icmProfCloseBtn")?.addEventListener("click", closeIcmProfileDock);
+  document.getElementById("icmProfInclDn")?.addEventListener("change", (e) => {
+    state.rattleIcm.profileInclDn = Boolean(e.target.checked);
+    const sel = state.rattleIcm.icmSelection;
+    if (sel) openIcmHydraulicProfile(sel.lat, sel.lng, sel.fid, state.rattleIcm.profileBranchIdx);
+  });
+  document.getElementById("icmProfExportSvg")?.addEventListener("click", () => {
+    const svg = document.getElementById("icmProfSvgEl");
+    if (!svg) return;
+    const blob = new Blob([svg.outerHTML], { type: "image/svg+xml;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `rattle_icm_profile_${state.rattleIcm.profileResult?.selected_fid || "pipe"}.svg`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 
   // Inquiry & Author Modal

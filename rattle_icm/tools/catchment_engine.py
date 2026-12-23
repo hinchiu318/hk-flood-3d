@@ -31,6 +31,23 @@ SDM_IDF_TABLE_2A = {
     500:  (969.0, 9.95,  0.436),
 }
 
+# Major Hong Kong Drainage Districts for Whole-District 2D Flood Map + 1D Network Runs
+# (west, south, east, north) in WGS84
+HK_DISTRICTS = {
+    "wong_tai_sin":  {"name_tc": "黃大仙 / 鑽石山", "name_en": "Wong Tai Sin / Diamond Hill", "bbox": (114.180, 22.332, 114.208, 22.352)},
+    "chai_wan":      {"name_tc": "柴灣 / 小西灣",   "name_en": "Chai Wan / Siu Sai Wan",      "bbox": (114.228, 22.256, 114.254, 22.275)},
+    "kowloon_city":  {"name_tc": "九龍城 / 啟德",   "name_en": "Kowloon City / Kai Tak",      "bbox": (114.182, 22.316, 114.208, 22.336)},
+    "sham_shui_po":  {"name_tc": "深水埗 / 長沙灣", "name_en": "Sham Shui Po / Cheung Sha Wan","bbox": (114.146, 22.326, 114.172, 22.345)},
+    "mong_kok":      {"name_tc": "旺角 / 油麻地",   "name_en": "Mong Kok / Yau Ma Tei",       "bbox": (114.158, 22.306, 114.182, 22.326)},
+    "central":       {"name_tc": "中環 / 上環",     "name_en": "Central / Sheung Wan",        "bbox": (114.144, 22.274, 114.169, 22.290)},
+    "wan_chai":      {"name_tc": "灣仔 / 跑馬地",   "name_en": "Wan Chai / Happy Valley",     "bbox": (114.168, 22.266, 114.194, 22.284)},
+    "tsuen_wan":     {"name_tc": "荃灣 / 葵涌",     "name_en": "Tsuen Wan / Kwai Chung",      "bbox": (114.104, 22.362, 114.132, 22.382)},
+    "sha_tin":       {"name_tc": "沙田 / 城門河",   "name_en": "Sha Tin / Shing Mun River",   "bbox": (114.182, 22.372, 114.212, 22.394)},
+    "tai_po":        {"name_tc": "大埔 / 林村河",   "name_en": "Tai Po / Lam Tsuen River",    "bbox": (114.155, 22.440, 114.184, 22.462)},
+    "yuen_long":     {"name_tc": "元朗市中心",      "name_en": "Yuen Long Town",              "bbox": (114.016, 22.435, 114.046, 22.456)},
+    "tai_o":         {"name_tc": "大澳",            "name_en": "Tai O",                       "bbox": (113.854, 22.246, 113.876, 22.262)},
+}
+
 # Same impounded reservoirs & HK drainage tunnels as js/mini_icm_worker.js
 RESERVOIR_BOXES = [
     (22.454, 22.502, 114.228, 114.274),
@@ -531,6 +548,273 @@ class HKCatchmentDatabase:
             "longSectionStatic": long_sec,
         }
 
+    def build_upstream_hydraulic_profile(
+        self,
+        lat: float,
+        lng: float,
+        fid: str = "",
+        include_downstream: bool = True,
+        branch_idx: int = 0,
+        sim_cache: dict = None,
+        return_period: int = 50,
+        duration_min: float = 60.0,
+        climate_uplift_pct: float = 0.0,
+        tide_mpd: float = 2.3,
+    ):
+        """
+        InfoWorks ICM-style Upstream -> Selected Pipe -> Downstream Hydraulic Profile Builder.
+
+        Walks the longest connected upstream branch(es) from headwater manholes down through
+        the selected pipe (and optionally downstream to the outfall). Uses actual simulated
+        Peak HGL & Peak Q from `sim_cache` (when a District/Catchment Rattle ICM run is active),
+        or computes an instant Manning + backwater HGL screening profile when unsimulated.
+        """
+        t0 = time.perf_counter()
+        pg = self.pipe_graph
+        g_nodes, g_out, g_in, pipe_ends = pg["nodes"], pg["out"], pg["in"], pg["pipe_ends"]
+
+        # 1. Resolve clicked pipe
+        seed_pi = pg["fid_to_idx"].get(fid) if fid else None
+        if seed_pi is None or pipe_ends[seed_pi] is None:
+            bx, by = int(math.floor(lng / self.grid_step)), int(math.floor(lat / self.grid_step))
+            best_d2, best_pi = 1e18, None
+            for dxb in (-1, 0, 1):
+                for dyb in (-1, 0, 1):
+                    for li in self.pipe_buckets.get((bx + dxb, by + dyb), ()):
+                        if pipe_ends[li] is None:
+                            continue
+                        line = self.lines[li]
+                        mx, my = 0.5 * (line[1] + line[-2]), 0.5 * (line[2] + line[-1])
+                        d2 = (mx - lng) ** 2 + (my - lat) ** 2
+                        if d2 < best_d2:
+                            best_d2, best_pi = d2, li
+            if best_pi is not None and best_d2 < (0.0008 ** 2):
+                seed_pi = best_pi
+        if seed_pi is None or pipe_ends[seed_pi] is None:
+            raise ValueError("No CSDI stormwater conduit found near clicked location.")
+
+        seed_u, seed_d = pipe_ends[seed_pi]
+        sel_fid = self.line_attrs[seed_pi][7] or f"PIPE-{seed_pi}"
+
+        # 2. Discover ALL upstream connected pipes & compute longest upstream paths via DFS/BFS
+        up_tree_pipes = [seed_pi]
+        up_seen_p = {seed_pi}
+        # Map node -> (dist_pipes, total_len_m, parent_pipe, child_node) for finding deepest headwaters
+        dist_len = {seed_u: 0.0}
+        down_link = {}  # u_node -> (pipe_idx, d_node) heading toward seed_u
+        q = deque([seed_u])
+        while q and len(up_tree_pipes) < 600:
+            cur = q.popleft()
+            cur_d = dist_len[cur]
+            for pi, u_nb in g_in[cur]:
+                if pi not in up_seen_p:
+                    up_seen_p.add(pi)
+                    up_tree_pipes.append(pi)
+                plen = max(5.0, float(self.line_attrs[pi][5] or 25.0))
+                nd = cur_d + plen
+                if u_nb not in dist_len:
+                    dist_len[u_nb] = nd
+                    down_link[u_nb] = (pi, cur)
+                    q.append(u_nb)
+
+        # Identify distinct upstream headwater leaves (nodes with no further upstream in dist_len)
+        has_child_up = set()
+        for u_n, (_, d_n) in down_link.items():
+            has_child_up.add(d_n)
+        leaves = [n for n in dist_len if n not in has_child_up and n != seed_u]
+        leaves.sort(key=lambda n: dist_len[n], reverse=True)
+
+        # Build up to 3 top upstream branches (each as headwater -> ... -> seed_u)
+        branches = []
+        for lf in leaves[:3]:
+            b_nodes = [lf]
+            b_pipes = []
+            cur = lf
+            guard = 0
+            while cur != seed_u and cur in down_link and guard < 60:
+                pi, nxt = down_link[cur]
+                b_pipes.append(pi)
+                b_nodes.append(nxt)
+                cur = nxt
+                guard += 1
+            if cur == seed_u:
+                branches.append({
+                    "head_mh": g_nodes[lf]["mh_id"],
+                    "pipes_count": len(b_pipes),
+                    "length_m": round(dist_len[lf], 1),
+                    "nodes": b_nodes,
+                    "pipes": b_pipes,
+                })
+        if not branches:
+            branches.append({
+                "head_mh": g_nodes[seed_u]["mh_id"],
+                "pipes_count": 0,
+                "length_m": 0.0,
+                "nodes": [seed_u],
+                "pipes": [],
+            })
+
+        b_sel = branches[min(max(0, int(branch_idx)), len(branches) - 1)]
+        prof_nodes = list(b_sel["nodes"])
+        prof_pipes = list(b_sel["pipes"])
+        # Append the selected pipe itself (seed_u -> seed_d)
+        selected_pipe_pos = len(prof_pipes)
+        prof_pipes.append(seed_pi)
+        prof_nodes.append(seed_d)
+
+        # Optionally continue downstream from seed_d to outfall (up to 12 pipes)
+        dn_pipes_only = []
+        if include_downstream:
+            seen_dn = set(prof_nodes)
+            cur = seed_d
+            for _ in range(12):
+                cands = [(self.line_attrs[pi][0] or 300, pi, d_nb) for pi, d_nb in g_out[cur] if d_nb not in seen_dn]
+                if not cands:
+                    break
+                cands.sort(reverse=True)
+                _, best_pi, best_dn = cands[0]
+                prof_pipes.append(best_pi)
+                prof_nodes.append(best_dn)
+                dn_pipes_only.append(best_pi)
+                seen_dn.add(best_dn)
+                cur = best_dn
+
+        # 3. Extract simulated HGL/Q from sim_cache if available, else compute screening HGL
+        sim_pipes = (sim_cache or {}).get("pipes_by_fid", {})
+        sim_nodes_mh = (sim_cache or {}).get("nodes_by_mhid", {})
+        is_simulated = bool(sim_pipes and (sel_fid in sim_pipes or any(self.line_attrs[pi][7] in sim_pipes for pi in prof_pipes)))
+
+        i_rain = sdm_idf_intensity_mm_hr(return_period, duration_min, climate_uplift_pct)
+
+        def pipe_props_and_qfull(li):
+            attr = self.line_attrs[li]
+            kind = self.lines[li][0]
+            w_mm = int(attr[0] or 450)
+            h_mm = int(attr[1] or w_mm)
+            w_m = max(0.15, w_mm / 1000.0)
+            h_m = max(0.15, h_mm / 1000.0)
+            cells = max(1, int(attr[2] or 1))
+            us_il, ds_il = attr[3], attr[4]
+            len_m = max(5.0, float(attr[5] or 25.0))
+            slope = ((us_il - ds_il) / len_m) if (us_il is not None and ds_il is not None and us_il > ds_il) else 0.005
+            slope = max(0.0005, min(0.25, slope))
+            mat_name = self.materials[attr[6]] if (0 <= attr[6] < len(self.materials)) else ""
+            n_m = ext.dsd_material_manning_n(mat_name)
+            c_d = {"kind": kind, "w": w_m, "h": h_m, "cells": cells}
+            af, rh, _, _ = ref.conduit_section(c_d, h_m if kind == 2 else w_m)
+            qf = (af / n_m) * (max(0.01, rh) ** (2.0 / 3.0)) * math.sqrt(slope)
+            return w_mm, h_mm, h_m if kind == 2 else w_m, len_m, slope, qf, us_il, ds_il, attr[7] or f"PIPE-{li}"
+
+        # Build profile points with smooth invert fallback & HGL
+        profile = []
+        ch = 0.0
+        n_pts = len(prof_nodes)
+        for idx_n, gnid in enumerate(prof_nodes):
+            gn = g_nodes[gnid]
+            mh_id = gn["mh_id"]
+            # Outgoing pipe (or incoming pipe for terminal node)
+            pi = prof_pipes[idx_n] if idx_n < len(prof_pipes) else prof_pipes[-1]
+            w_mm, h_mm, ph_m, len_m, slope, qf, us_il, ds_il, pfid = pipe_props_and_qfull(pi)
+
+            ground = gn["cl"] if gn["cl"] is not None else gn["z_g"]
+            inv = gn["il"]
+            if inv is None:
+                inv = us_il if (idx_n < len(prof_pipes) and us_il is not None) else (
+                    ds_il if (idx_n >= len(prof_pipes) and ds_il is not None) else (ground - max(1.8, ph_m + 1.0))
+                )
+            inv = min(inv, ground - 0.35)
+            soffit = min(ground, inv + ph_m)
+
+            # Check simulated cache
+            s_node = sim_nodes_mh.get(mh_id)
+            s_pipe = sim_pipes.get(pfid)
+            if s_node:
+                hgl = float(s_node["hgl"])
+                ground = float(s_node["ground"])
+                inv = float(s_node["inv"])
+                soffit = min(ground, inv + ph_m)
+                sur = bool(s_node["surcharged"])
+            else:
+                # Screening backwater/normal-depth HGL estimate scaled by return-period rain intensity
+                load_factor = min(1.35, (i_rain / 110.0) * (0.45 + 0.55 * (idx_n + 1) / max(1, n_pts)))
+                est_y = ph_m * load_factor
+                hgl = max(inv + est_y, tide_mpd if idx_n == n_pts - 1 else inv)
+                sur = hgl >= ground - 0.05
+
+            if s_pipe:
+                pq = float(s_pipe["peak_q"])
+                qf_use = float(s_pipe["q_full"])
+                util = float(s_pipe["util_pct"])
+                sur_st = int(s_pipe["sur_state"])
+            else:
+                pq = round(qf * min(1.35, (i_rain / 110.0) * (0.45 + 0.55 * (idx_n + 1) / max(1, n_pts))), 3)
+                qf_use = round(qf, 2)
+                util = round((pq / max(0.01, qf)) * 100.0, 1)
+                sur_st = 2 if sur else (1 if util >= 95.0 else 0)
+
+            role = "selected" if (idx_n == selected_pipe_pos or idx_n == selected_pipe_pos + 1) else (
+                "upstream" if idx_n < selected_pipe_pos else "downstream"
+            )
+            profile.append({
+                "chainage_m": round(ch, 1),
+                "mh_id": mh_id,
+                "lon": round(gn["lon"], 5),
+                "lat": round(gn["lat"], 5),
+                "ground_mpd": round(ground, 2),
+                "invert_mpd": round(inv, 2),
+                "soffit_mpd": round(soffit, 2),
+                "peak_hgl_mpd": round(hgl, 2),
+                "depth_m": round(max(0.0, hgl - inv), 2),
+                "freeboard_m": round(ground - hgl, 2),
+                "surcharged": sur,
+                "role": role,
+                "is_selected_pipe": (idx_n == selected_pipe_pos),
+                "pipe_fid": pfid if idx_n < len(prof_pipes) else "",
+                "pipe_w_mm": w_mm if idx_n < len(prof_pipes) else 0,
+                "pipe_h_mm": h_mm if idx_n < len(prof_pipes) else 0,
+                "pipe_len_m": round(len_m, 1) if idx_n < len(prof_pipes) else 0.0,
+                "slope_pct": round(slope * 100.0, 2) if idx_n < len(prof_pipes) else 0.0,
+                "peak_q": round(pq, 3),
+                "q_full": round(qf_use, 2),
+                "util_pct": round(util, 1),
+                "sur_state": sur_st,
+            })
+            if idx_n < len(prof_pipes):
+                ch += len_m
+
+        def _fc(idx_list, role_tag):
+            feats = []
+            for li in idx_list:
+                line = self.lines[li]
+                attr = self.line_attrs[li]
+                coords = [[line[k], line[k + 1]] for k in range(1, len(line) - 1, 2)]
+                feats.append({
+                    "type": "Feature",
+                    "properties": {"role": role_tag, "fid": attr[7], "w_mm": attr[0]},
+                    "geometry": {"type": "LineString", "coordinates": coords},
+                })
+            return {"type": "FeatureCollection", "features": feats}
+
+        return {
+            "profile_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+            "selected_fid": sel_fid,
+            "selected_pipe_pos": selected_pipe_pos,
+            "is_simulated": is_simulated,
+            "return_period": return_period,
+            "duration_min": duration_min,
+            "total_length_m": round(ch, 1),
+            "upstream_pipes_total": len(up_tree_pipes),
+            "profile": profile,
+            "branches": [
+                {"idx": i, "head_mh": b["head_mh"], "pipes_count": b["pipes_count"], "length_m": b["length_m"]}
+                for i, b in enumerate(branches)
+            ],
+            "active_branch_idx": min(max(0, int(branch_idx)), len(branches) - 1),
+            "branchPipesGeoJSON": _fc(prof_pipes, "profile_branch"),
+            "upstreamPipesGeoJSON": _fc(up_tree_pipes, "upstream"),
+            "downstreamPipesGeoJSON": _fc(dn_pipes_only, "downstream"),
+        }
+
     def _build_d8(self, stride_factor: int = 2):
         west, south, east, north = self.hk_bounds
         w = self.lw // stride_factor
@@ -764,12 +1048,113 @@ class HKCatchmentDatabase:
         lat: float,
         lng: float,
         mode: str = "1d2d",
-        nx: int = 32,
-        ny: int = 32,
-        max_pipes: int = 420,
+        nx: int = 38,
+        ny: int = 38,
+        max_pipes: int = 580,
+        scope: str = "district",
+        custom_bbox=None,
+        district_key: str = "",
     ):
-        """Extracts a complete Full-Catchment 1D+2D model using real CSDI v3 manholes & pipes."""
-        trace = self.trace_full_catchment(lat, lng)
+        """
+        Extracts a complete 1D+2D model using real CSDI v3 manholes & pipes across:
+          - scope='district': Whole HK district (~2.4km x 2.0km around lat/lng or named HK_DISTRICTS preset)
+          - scope='viewport': Exact current map viewport bbox [west, south, east, north]
+          - scope='catchment': Full D8 upstream watershed -> outfall
+        """
+        hk_w, hk_s, hk_e, hk_n = self.hk_bounds
+        scope_label = ""
+        if district_key and district_key in HK_DISTRICTS:
+            d_info = HK_DISTRICTS[district_key]
+            west, south, east, north = d_info["bbox"]
+            lat = 0.5 * (south + north)
+            lng = 0.5 * (west + east)
+            scope_label = d_info["name_tc"]
+            m_lng = 111320.0 * math.cos(math.radians(lat))
+            area_km2 = round(((east - west) * m_lng * (north - south) * 110740.0) / 1e6, 2)
+            trace = {
+                "bounds": (west, south, east, north),
+                "area_km2": area_km2,
+                "area_ha": round(area_km2 * 100.0, 1),
+                "outfall": [lng, lat],
+                "scope": "district",
+                "scope_label": scope_label,
+                "catchmentGeoJSON": {
+                    "type": "FeatureCollection",
+                    "features": [{
+                        "type": "Feature",
+                        "properties": {"area_km2": area_km2, "label": scope_label},
+                        "geometry": {"type": "Polygon", "coordinates": [[[west, south], [east, south], [east, north], [west, north], [west, south]]]},
+                    }],
+                },
+                "flowPathCoords": [],
+            }
+        elif scope == "viewport" and custom_bbox and len(custom_bbox) == 4:
+            west, south, east, north = [float(v) for v in custom_bbox]
+            lat = 0.5 * (south + north)
+            lng = 0.5 * (west + east)
+            m_lng = 111320.0 * math.cos(math.radians(lat))
+            m_lat = 110740.0
+            # Clamp viewport span between 0.7 km and 4.2 km so 2D cells stay ~20-100m
+            max_dlng, max_dlat = 4200.0 / m_lng, 4200.0 / m_lat
+            min_dlng, min_dlat = 700.0 / m_lng, 700.0 / m_lat
+            if (east - west) > max_dlng:
+                west, east = lng - 0.5 * max_dlng, lng + 0.5 * max_dlng
+            elif (east - west) < min_dlng:
+                west, east = lng - 0.5 * min_dlng, lng + 0.5 * min_dlng
+            if (north - south) > max_dlat:
+                south, north = lat - 0.5 * max_dlat, lat + 0.5 * max_dlat
+            elif (north - south) < min_dlat:
+                south, north = lat - 0.5 * min_dlat, lat + 0.5 * min_dlat
+            west, east = max(hk_w, west), min(hk_e, east)
+            south, north = max(hk_s, south), min(hk_n, north)
+            area_km2 = round(((east - west) * m_lng * (north - south) * m_lat) / 1e6, 2)
+            trace = {
+                "bounds": (west, south, east, north),
+                "area_km2": area_km2,
+                "area_ha": round(area_km2 * 100.0, 1),
+                "outfall": [lng, lat],
+                "scope": "viewport",
+                "scope_label": "目前地圖範圍",
+                "catchmentGeoJSON": {
+                    "type": "FeatureCollection",
+                    "features": [{
+                        "type": "Feature",
+                        "properties": {"area_km2": area_km2},
+                        "geometry": {"type": "Polygon", "coordinates": [[[west, south], [east, south], [east, north], [west, north], [west, south]]]},
+                    }],
+                },
+                "flowPathCoords": [],
+            }
+        elif scope == "district":
+            # Whole-district 2.4km x 2.0km study box centered on clicked location
+            m_lng = 111320.0 * math.cos(math.radians(lat))
+            m_lat = 110740.0
+            west = max(hk_w, lng - 1200.0 / m_lng)
+            east = min(hk_e, lng + 1200.0 / m_lng)
+            south = max(hk_s, lat - 1000.0 / m_lat)
+            north = min(hk_n, lat + 1000.0 / m_lat)
+            area_km2 = round(((east - west) * m_lng * (north - south) * m_lat) / 1e6, 2)
+            trace = {
+                "bounds": (west, south, east, north),
+                "area_km2": area_km2,
+                "area_ha": round(area_km2 * 100.0, 1),
+                "outfall": [lng, lat],
+                "scope": "district",
+                "scope_label": "整區範圍 (~2.4×2.0km)",
+                "catchmentGeoJSON": {
+                    "type": "FeatureCollection",
+                    "features": [{
+                        "type": "Feature",
+                        "properties": {"area_km2": area_km2},
+                        "geometry": {"type": "Polygon", "coordinates": [[[west, south], [east, south], [east, north], [west, north], [west, south]]]},
+                    }],
+                },
+                "flowPathCoords": [],
+            }
+        else:
+            trace = self.trace_full_catchment(lat, lng)
+            trace["scope"] = "catchment"
+            trace["scope_label"] = "上游集水區至海口"
         west, south, east, north = trace["bounds"]
         mid_lat = 0.5 * (south + north)
         m_lng = 111320.0 * math.cos(math.radians(mid_lat))

@@ -1,4 +1,4 @@
-import { I18N } from "./i18n.js?v=32";
+import { I18N } from "./i18n.js?v=33";
 import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=22";
 import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=32";
 import { searchHKAddress, searchLocalHKPlaces } from "./hk_search.js?v=22";
@@ -10,7 +10,7 @@ import {
   renderRiskFrameToDataUrl,
   buildHydrographSvg,
   buildDepthScaleSvg
-} from "./mini_icm_controller.js?v=29";
+} from "./mini_icm_controller.js?v=33";
 
 const STYLES = {
   dark: "https://tiles.openfreemap.org/styles/dark",
@@ -67,7 +67,7 @@ const state = {
     status: "idle", // "idle" | "running" | "ready" | "error"
     progress: 0,
     stage: "",
-    mode: "local", // "local" | "catchment"
+    mode: "local", // "local" | "catchment" | "pro1d2d"
     tideMode: "mhhw", // "mhhw" | "sdm11" | "surge"
     lastTideMode: "",
     lastTideMpd: null,
@@ -752,6 +752,38 @@ function initMap() {
       return;
     }
 
+    // Check Pro 1D-2D simulated surcharged manholes & conduits first when active
+    if (state.miniIcm.result?.sim?.pipe1dSummary && !state.miniIcm.result.sim.pipe1dSummary.empty) {
+      const mhLayer = map.getLayer("mini-icm-surcharge-layer") ? ["mini-icm-surcharge-layer"] : [];
+      if (mhLayer.length) {
+        const mhHits = map.queryRenderedFeatures(
+          [
+            [e.point.x - 5, e.point.y - 5],
+            [e.point.x + 5, e.point.y + 5]
+          ],
+          { layers: mhLayer }
+        );
+        if (mhHits.length > 0) {
+          openProManholePopup(mhHits[0].properties || {}, e.lngLat);
+          return;
+        }
+      }
+      const p1dLayer = map.getLayer("mini-icm-pipes1d-layer") ? ["mini-icm-pipes1d-layer"] : [];
+      if (p1dLayer.length) {
+        const p1dHits = map.queryRenderedFeatures(
+          [
+            [e.point.x - 4, e.point.y - 4],
+            [e.point.x + 4, e.point.y + 4]
+          ],
+          { layers: p1dLayer }
+        );
+        if (p1dHits.length > 0) {
+          openProPipe1dPopup(p1dHits[0].properties || {}, e.lngLat);
+          return;
+        }
+      }
+    }
+
     // Check optional DSD stormwater conduits/culverts (±4px tolerance so thin lines are easy to click)
     if (state.layers.stormPipes) {
       const pipeLayers = ["stormwater-culverts", "stormwater-pipes"].filter((id) => Boolean(map.getLayer(id)));
@@ -812,6 +844,58 @@ function initMap() {
         )
         .addTo(map);
     } else {
+      // Hover hint for Pro 1D-2D simulated surcharged manholes & pipes
+      if (state.miniIcm.result?.sim?.pipe1dSummary && !state.miniIcm.result.sim.pipe1dSummary.empty) {
+        const mhLayer = map.getLayer("mini-icm-surcharge-layer") ? ["mini-icm-surcharge-layer"] : [];
+        if (mhLayer.length) {
+          const mh = map.queryRenderedFeatures(
+            [
+              [e.point.x - 5, e.point.y - 5],
+              [e.point.x + 5, e.point.y + 5]
+            ],
+            { layers: mhLayer }
+          );
+          if (mh.length > 0) {
+            const mp = mh[0].properties || {};
+            const t = I18N[state.lang];
+            map.getCanvas().style.cursor = "pointer";
+            hoverPopup
+              .setLngLat(e.lngLat)
+              .setHTML(
+                `<div style="font-weight:700;margin-bottom:2px;">${escapeHtml(t.miniIcmProMhPopupTitle)} · ${escapeHtml(mp.id || "")}</div>
+                 <div style="font-size:10.5px;opacity:0.85;">${escapeHtml(t.miniIcmProVol12Label)}: ${Number(mp.vol12 || 0).toLocaleString()} m³ · ${Number(mp.peakHead || 0).toFixed(2)} mPD</div>`
+              )
+              .addTo(map);
+            return;
+          }
+        }
+        const p1dLayer = map.getLayer("mini-icm-pipes1d-layer") ? ["mini-icm-pipes1d-layer"] : [];
+        if (p1dLayer.length) {
+          const p1 = map.queryRenderedFeatures(
+            [
+              [e.point.x - 3, e.point.y - 3],
+              [e.point.x + 3, e.point.y + 3]
+            ],
+            { layers: p1dLayer }
+          );
+          if (p1.length > 0) {
+            const pp = p1[0].properties || {};
+            const t = I18N[state.lang];
+            map.getCanvas().style.cursor = "pointer";
+            const szTxt = formatPipeSizeText(pp);
+            const pct = Math.round((Number(pp.surRatio) || 0) * 100);
+            hoverPopup
+              .setLngLat(e.lngLat)
+              .setHTML(
+                `<div style="font-weight:700;margin-bottom:2px;">${escapeHtml(pp.fid || t.miniIcmProPipePopupTitle)} ${escapeHtml(szTxt)}</div>
+                 <div style="font-size:10.5px;opacity:0.85;">Q=${Number(pp.peakQ || 0).toFixed(2)} m³/s · v=${Number(pp.peakV || 0).toFixed(2)} m/s · ${pct}%</div>`
+              )
+              .addTo(map);
+            return;
+          }
+        }
+      }
+
       // Hover hint for CSDI stormwater pipes/culverts when layer is active
       if (state.layers.stormPipes) {
         const pipeLayers = ["stormwater-culverts", "stormwater-pipes"].filter((id) => Boolean(map.getLayer(id)));
@@ -1404,6 +1488,8 @@ const STORMWATER_PIPE_MINZOOM = 13;
 const STORMWATER_MANHOLE_MINZOOM = 15;
 const STORMWATER_LAYER_IDS = ["stormwater-culverts", "stormwater-pipes", "stormwater-manholes"];
 let stormwaterDataPromise = null;
+let stormwaterRawPromise = null;
+let stormwaterRaw = null;
 let stormwaterGeo = null; // { pipes, culverts, manholes }
 let stormwaterStatus = "idle"; // idle | loading | ready | error
 let stormwaterStyleWaitBound = false;
@@ -1571,15 +1657,31 @@ function manholesToGeoJSON(flat) {
   return { type: "FeatureCollection", features };
 }
 
-function loadStormwaterData() {
-  if (!stormwaterDataPromise) {
-    stormwaterStatus = "loading";
-    updateStormwaterStatus();
-    stormwaterDataPromise = fetch(STORMWATER_DATA_URL)
+function ensureStormwaterRaw() {
+  if (stormwaterRaw) return Promise.resolve(stormwaterRaw);
+  if (!stormwaterRawPromise) {
+    stormwaterRawPromise = fetch(STORMWATER_DATA_URL)
       .then((res) => {
         if (!res.ok) throw new Error(`stormwater data HTTP ${res.status}`);
         return res.json();
       })
+      .then((d) => {
+        stormwaterRaw = d;
+        return d;
+      })
+      .catch((err) => {
+        stormwaterRawPromise = null;
+        throw err;
+      });
+  }
+  return stormwaterRawPromise;
+}
+
+function loadStormwaterData() {
+  if (!stormwaterDataPromise) {
+    stormwaterStatus = "loading";
+    updateStormwaterStatus();
+    stormwaterDataPromise = ensureStormwaterRaw()
       .then((d) => {
         stormwaterStatus = "ready";
         return d;
@@ -1611,6 +1713,58 @@ function loadStormwaterData() {
       });
   }
   return stormwaterDataPromise;
+}
+
+function openProManholePopup(props, lngLat) {
+  if (!map || !pipePopup) return;
+  const t = I18N[state.lang];
+  const ilIdx = Math.min(2, Math.max(0, Number(props?.ilSrc) || 0));
+  const ilTxt = t.miniIcmProIlSrcLabels?.[ilIdx] || "";
+  const html = `
+    <div class="pipe-popup">
+      <div class="pipe-popup-head">
+        <span class="pipe-popup-badge is-culvert">${escapeHtml(t.miniIcmProMhPopupTitle)}</span>
+        <span class="pipe-popup-id">${escapeHtml(props?.id || "")}</span>
+      </div>
+      <div class="pipe-popup-grid">
+        <span class="pipe-popup-lbl">${escapeHtml(t.miniIcmProVol12Label)}</span><span class="pipe-popup-val is-cap">${Number(props?.vol12 || 0).toLocaleString()} m³</span>
+        <span class="pipe-popup-lbl">${escapeHtml(t.miniIcmProVol21Label)}</span><span class="pipe-popup-val">${Number(props?.vol21 || 0).toLocaleString()} m³</span>
+        <span class="pipe-popup-lbl">${escapeHtml(t.miniIcmProPeakHeadLabel)}</span><span class="pipe-popup-val">+${Number(props?.peakHead || 0).toFixed(2)} mPD</span>
+        <span class="pipe-popup-lbl">${escapeHtml(t.miniIcmProGroundLabel)}</span><span class="pipe-popup-val">${Number(props?.gl || 0).toFixed(2)} / ${Number(props?.inv || 0).toFixed(2)} mPD</span>
+      </div>
+      <div class="pipe-popup-note">${escapeHtml(ilTxt)} · ${escapeHtml(t.miniIcmProDisclaimer)}</div>
+    </div>`;
+  hoverPopup?.remove();
+  pipePopup.setLngLat(lngLat).setHTML(html).addTo(map);
+}
+
+function openProPipe1dPopup(props, lngLat) {
+  if (!map || !pipePopup) return;
+  const t = I18N[state.lang];
+  const kind = Number(props?.kind) || 0;
+  const kindLabel = t.pipeKindLabels?.[kind] || "Stormwater Pipe";
+  const szTxt = formatPipeSizeText(props);
+  const surPct = Math.round((Number(props?.surRatio) || 0) * 100);
+  const statusCls = surPct >= 100 ? "is-submerged" : surPct >= 80 ? "is-partial" : "is-free";
+  const statusTxt =
+    surPct >= 100 ? t.miniIcmProLegendSur : surPct >= 80 ? t.miniIcmProLegendNear : t.miniIcmProLegendFree;
+  const html = `
+    <div class="pipe-popup">
+      <div class="pipe-popup-head">
+        <span class="pipe-popup-badge ${kind === 2 ? "is-culvert" : ""}">${escapeHtml(t.miniIcmProPipePopupTitle)}</span>
+        <span class="pipe-popup-id">${escapeHtml(props?.fid || kindLabel)}</span>
+      </div>
+      <div class="pipe-popup-grid">
+        <span class="pipe-popup-lbl">${escapeHtml(t.pipeSizeLabel)}</span><span class="pipe-popup-val">${escapeHtml(szTxt)}</span>
+        <span class="pipe-popup-lbl">${escapeHtml(t.miniIcmProPeakQLabel)}</span><span class="pipe-popup-val is-cap">${Number(props?.peakQ || 0).toFixed(2)} m³/s</span>
+        <span class="pipe-popup-lbl">${escapeHtml(t.miniIcmProPeakVLabel)}</span><span class="pipe-popup-val">${Number(props?.peakV || 0).toFixed(2)} m/s</span>
+        <span class="pipe-popup-lbl">${escapeHtml(t.miniIcmProSurRatioLabel)}</span><span class="pipe-popup-val">${surPct}%</span>
+      </div>
+      <div class="pipe-popup-tide ${statusCls}">${escapeHtml(statusTxt)} (${surPct}%)</div>
+      <div class="pipe-popup-note">${escapeHtml(t.miniIcmProDisclaimer)}</div>
+    </div>`;
+  hoverPopup?.remove();
+  pipePopup.setLngLat(lngLat).setHTML(html).addTo(map);
 }
 
 // map.isStyleLoaded() also waits for every source/tile, and can stay false while the
@@ -1945,6 +2099,83 @@ function ensureMiniIcmLayers() {
       beforeId
     );
   }
+
+  // Pro 1D-2D color-coded simulated pipes & surcharged manhole overflow markers
+  const hasProPipes = Boolean(sim.pipes1dGeoJSON && sim.pipe1dSummary && !sim.pipe1dSummary.empty);
+  if (hasProPipes) {
+    const p1dSrc = map.getSource("mini-icm-pipes1d-src");
+    if (!p1dSrc) {
+      map.addSource("mini-icm-pipes1d-src", { type: "geojson", data: sim.pipes1dGeoJSON });
+    } else {
+      p1dSrc.setData(sim.pipes1dGeoJSON);
+    }
+    if (!map.getLayer("mini-icm-pipes1d-layer")) {
+      map.addLayer(
+        {
+          id: "mini-icm-pipes1d-layer",
+          type: "line",
+          source: "mini-icm-pipes1d-src",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": [
+              "step",
+              ["coalesce", ["get", "surRatio"], 0],
+              "#38bdf8",
+              0.8, "#f59e0b",
+              1.0, "#f43f5e"
+            ],
+            "line-width": [
+              "interpolate",
+              ["linear"],
+              ["coalesce", ["get", "w"], 600],
+              300, 2.2,
+              1200, 3.6,
+              3000, 5.4
+            ],
+            "line-opacity": 0.96
+          }
+        },
+        beforeId
+      );
+    }
+
+    const mhData = sim.surchargedGeoJSON || { type: "FeatureCollection", features: [] };
+    const mhSrc = map.getSource("mini-icm-surcharge-src");
+    if (!mhSrc) {
+      map.addSource("mini-icm-surcharge-src", { type: "geojson", data: mhData });
+    } else {
+      mhSrc.setData(mhData);
+    }
+    if (!map.getLayer("mini-icm-surcharge-layer")) {
+      map.addLayer(
+        {
+          id: "mini-icm-surcharge-layer",
+          type: "circle",
+          source: "mini-icm-surcharge-src",
+          paint: {
+            "circle-radius": [
+              "interpolate",
+              ["linear"],
+              ["coalesce", ["get", "vol12"], 10],
+              5, 4.5,
+              500, 7.0,
+              5000, 10.5
+            ],
+            "circle-color": "#ef4444",
+            "circle-stroke-color": "#fef08a",
+            "circle-stroke-width": 1.8,
+            "circle-opacity": 0.95
+          }
+        },
+        beforeId
+      );
+    }
+  } else {
+    if (map.getLayer("mini-icm-surcharge-layer")) map.removeLayer("mini-icm-surcharge-layer");
+    if (map.getLayer("mini-icm-pipes1d-layer")) map.removeLayer("mini-icm-pipes1d-layer");
+    if (map.getSource("mini-icm-surcharge-src")) map.removeSource("mini-icm-surcharge-src");
+    if (map.getSource("mini-icm-pipes1d-src")) map.removeSource("mini-icm-pipes1d-src");
+  }
   syncPluvialLayerOpacity();
 }
 
@@ -1965,6 +2196,8 @@ function clearMiniIcmOverlay() {
   state.miniIcm.errorMsg = "";
   if (map) {
     const layers = [
+      "mini-icm-surcharge-layer",
+      "mini-icm-pipes1d-layer",
       "mini-icm-outfall-pt",
       "mini-icm-flowpath-line",
       "mini-icm-catchment-line",
@@ -1975,6 +2208,8 @@ function clearMiniIcmOverlay() {
       if (map.getLayer(id)) map.removeLayer(id);
     }
     const sources = [
+      "mini-icm-surcharge-src",
+      "mini-icm-pipes1d-src",
       "mini-icm-outfall-src",
       "mini-icm-flowpath-src",
       "mini-icm-catchment-src",
@@ -2070,8 +2305,12 @@ function buildMiniIcmCardHtml(lat, lng, isOcean, coastalSample = null) {
     <div class="mini-icm-mode-row" role="group" aria-label="Simulation Mode">
       <button type="button" class="clim-chip ${mi.mode === "local" ? "active" : ""}" data-icm-mode="local" ${isRunning ? "disabled" : ""}>${escapeHtml(t.miniIcmModeLocal)}</button>
       <button type="button" class="clim-chip ${mi.mode === "catchment" ? "active" : ""}" data-icm-mode="catchment" ${isRunning ? "disabled" : ""}>${escapeHtml(t.miniIcmModeCatchment)}</button>
+      <button type="button" class="clim-chip mini-icm-pro-btn ${mi.mode === "pro1d2d" ? "active" : ""}" data-icm-mode="pro1d2d" ${isRunning ? "disabled" : ""}>
+        <span class="mini-icm-pro-tag">PRO</span>
+        <span>${escapeHtml(t.miniIcmModePro1d2d)}</span>
+      </button>
     </div>
-    <div class="mini-icm-mode-hint">${escapeHtml(mi.mode === "catchment" ? t.miniIcmModeCatchmentHint : t.miniIcmModeLocalHint)}</div>
+    <div class="mini-icm-mode-hint">${escapeHtml(mi.mode === "pro1d2d" ? t.miniIcmModePro1d2dHint : mi.mode === "catchment" ? t.miniIcmModeCatchmentHint : t.miniIcmModeLocalHint)}</div>
     <div class="mini-icm-tide-row">
       <div class="mini-icm-tide-head">
         <span>${escapeHtml(t.miniIcmTideLabel)}</span>
@@ -2107,7 +2346,7 @@ function buildMiniIcmCardHtml(lat, lng, isOcean, coastalSample = null) {
         <input id="icmRainSlider" type="range" min="30" max="260" step="1" value="${rainVal}" ${isRunning ? "disabled" : ""} />
         <div id="icmRainHint" class="mini-icm-field-hint">${rainHintHtml}</div>
       </label>
-      <label class="mini-icm-slider-row">
+      <label class="mini-icm-slider-row ${mi.mode === "pro1d2d" ? "is-dimmed" : ""}">
         <span>${escapeHtml(t.miniIcmDrainLabel)}: <strong id="icmDrainVal">${drainVal}</strong> mm/h</span>
         <div class="mini-icm-presets is-3col" role="group" aria-label="Storm Drain Presets">
           ${(t.miniIcmDrainPresets || [])
@@ -2118,7 +2357,7 @@ function buildMiniIcmCardHtml(lat, lng, isOcean, coastalSample = null) {
             .join("")}
         </div>
         <input id="icmDrainSlider" type="range" min="0" max="80" step="5" value="${drainVal}" ${isRunning ? "disabled" : ""} />
-        <div class="mini-icm-field-hint">${escapeHtml(t.miniIcmDrainHint || "")}</div>
+        <div class="mini-icm-field-hint">${escapeHtml(mi.mode === "pro1d2d" ? t.miniIcmDrainHintPro : (t.miniIcmDrainHint || ""))}</div>
       </label>
       <label class="mini-icm-bldg-toggle">
         <input id="icmBuildingsChk" type="checkbox" ${mi.useBuildings ? "checked" : ""} ${isRunning ? "disabled" : ""} />
@@ -2127,7 +2366,7 @@ function buildMiniIcmCardHtml(lat, lng, isOcean, coastalSample = null) {
     </div>
     <div class="mini-icm-actions">
       <button id="icmRunBtn" type="button" class="btn btn-primary mini-icm-run-btn" ${isRunning ? "disabled" : ""}>
-        ${escapeHtml(isRunning ? `${t.miniIcmRunningBtn} ${mi.progress}%` : t.miniIcmRunBtn)}
+        ${escapeHtml(isRunning ? `${t.miniIcmRunningBtn} ${mi.progress}%` : mi.mode === "pro1d2d" ? t.miniIcmRunProBtn : t.miniIcmRunBtn)}
       </button>
       ${
         mi.result
@@ -2140,8 +2379,12 @@ function buildMiniIcmCardHtml(lat, lng, isOcean, coastalSample = null) {
     const stageText =
       mi.stage === "trace"
         ? t.miniIcmStageTrace
+        : mi.stage === "pipes"
+        ? t.miniIcmStagePipes
         : mi.stage === "dem"
         ? t.miniIcmStageDem
+        : mi.mode === "pro1d2d"
+        ? t.miniIcmStageSolvePro
         : t.miniIcmStageSolve;
     bodyHtml += `
       <div class="mini-icm-progress-wrap">
@@ -2210,6 +2453,48 @@ function buildMiniIcmCardHtml(lat, lng, isOcean, coastalSample = null) {
           <div class="mini-icm-kpi-val">${sim.massBalance.errorPct.toFixed(2)}%</div>
         </div>
       </div>
+      ${
+        sim.pipe1dSummary
+          ? sim.pipe1dSummary.empty
+            ? `<div class="mini-icm-pro-empty">${escapeHtml(t.miniIcmProEmptyNote)}</div>`
+            : `<div class="mini-icm-pro-panel">
+                 <div class="mini-icm-pro-head"><span>${escapeHtml(t.miniIcmProPanelTitle)}</span></div>
+                 <div class="mini-icm-pro-legend">
+                   <span><i style="background:#38bdf8;"></i>${escapeHtml(t.miniIcmProLegendFree)}</span>
+                   <span><i style="background:#f59e0b;"></i>${escapeHtml(t.miniIcmProLegendNear)}</span>
+                   <span><i style="background:#f43f5e;"></i>${escapeHtml(t.miniIcmProLegendSur)}</span>
+                   <span><i class="is-dot" style="background:#ef4444;"></i>${escapeHtml(t.miniIcmProLegendMh)}</span>
+                 </div>
+                 <div class="mini-icm-kpis">
+                   <div class="mini-icm-kpi">
+                     <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmProKpiNet)}</div>
+                     <div class="mini-icm-kpi-val">${state.lang === "tc" ? `${sim.pipe1dSummary.nConduits} 渠 (${sim.pipe1dSummary.nBoxCulverts} 箱) · ${sim.pipe1dSummary.nNodes} 井` : `${sim.pipe1dSummary.nConduits} (${sim.pipe1dSummary.nBoxCulverts} BC) · ${sim.pipe1dSummary.nNodes} MH`}</div>
+                   </div>
+                   <div class="mini-icm-kpi">
+                     <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmProKpiSur)}</div>
+                     <div class="mini-icm-kpi-val ${sim.pipe1dSummary.nSurchargedNodes > 0 ? "is-warn" : ""}">${sim.pipe1dSummary.nSurchargedNodes} · ${sim.pipe1dSummary.vol1dTo2dM3.toLocaleString()} m³</div>
+                   </div>
+                   <div class="mini-icm-kpi">
+                     <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmProKpiRet)}</div>
+                     <div class="mini-icm-kpi-val is-hi">${sim.pipe1dSummary.vol2dTo1dM3.toLocaleString()} m³</div>
+                   </div>
+                   <div class="mini-icm-kpi">
+                     <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmProKpiOut)}</div>
+                     <div class="mini-icm-kpi-val">${sim.pipe1dSummary.peakOutfallQM3s.toFixed(1)} m³/s · ${sim.pipe1dSummary.maxPipeVelMs.toFixed(1)} m/s</div>
+                   </div>
+                 </div>
+                 <div class="mini-icm-il-wrap">
+                   <div class="mini-icm-il-bar">
+                     <span class="mini-icm-il-known" style="width:${sim.pipe1dSummary.ilKnownPct}%;"></span>
+                     <span class="mini-icm-il-interp" style="width:${sim.pipe1dSummary.ilInterpPct}%;"></span>
+                     <span class="mini-icm-il-est" style="width:${sim.pipe1dSummary.ilEstPct}%;"></span>
+                   </div>
+                   <div class="mini-icm-il-txt">${escapeHtml(t.miniIcmProIlLabel(sim.pipe1dSummary.ilKnownPct, sim.pipe1dSummary.ilInterpPct, sim.pipe1dSummary.ilEstPct))}</div>
+                 </div>
+                 <div class="mini-icm-pro-disclaimer">${escapeHtml(t.miniIcmProDisclaimer)}</div>
+               </div>`
+          : ""
+      }
       ${
         isRiskLayer
           ? `<div class="mini-icm-risk-legend">
@@ -2440,6 +2725,8 @@ function bindMiniIcmCardEvents(body, lat, lng, coastalSample) {
         drainMmHr: mi.drainMmHr,
         tideMpd: chosenTideMpd,
         useBuildings: mi.useBuildings,
+        rawStormwater: stormwaterRaw,
+        ensureStormwaterRaw,
         onProgress: (pct, stage) => {
           if (mi.runToken !== token) return;
           mi.progress = pct;
@@ -2452,7 +2739,15 @@ function bindMiniIcmCardEvents(body, lat, lng, coastalSample) {
           if (runBtn) runBtn.textContent = `${t.miniIcmRunningBtn} ${pct}%`;
           if (txt) {
             const st =
-              stage === "trace" ? t.miniIcmStageTrace : stage === "dem" ? t.miniIcmStageDem : t.miniIcmStageSolve;
+              stage === "trace"
+                ? t.miniIcmStageTrace
+                : stage === "pipes"
+                ? t.miniIcmStagePipes
+                : stage === "dem"
+                ? t.miniIcmStageDem
+                : mi.mode === "pro1d2d"
+                ? t.miniIcmStageSolvePro
+                : t.miniIcmStageSolve;
             txt.textContent = `${st} (${pct}%)`;
           }
         }

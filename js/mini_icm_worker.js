@@ -700,7 +700,568 @@ function designRainMmHr(tMin, total1HrMm) {
   return total1HrMm * (1.0 - Math.cos((2.0 * Math.PI * tMin) / 60.0));
 }
 
-function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd, grid }) {
+const C_SLOT_1D = 12.0;
+
+function slotWidth1D(aFull1, dimRef) {
+  return Math.max(0.015 * dimRef, (G * aFull1) / (C_SLOT_1D * C_SLOT_1D));
+}
+
+// Writes [areaTotal, perim1, rh1, topWTotal, surcharged(0/1)] into out5 (zero allocations)
+function sectionProps1D(isRect, w, h, cells, depth, out5) {
+  const y = depth > 0.0 ? depth : 0.0;
+  let a1, p1, rh1, tw1, sur;
+  if (isRect) {
+    const ww = w > 0.05 ? w : 0.05;
+    const hh = h > 0.05 ? h : 0.05;
+    const aFull = ww * hh;
+    const pFull = 2.0 * (ww + hh);
+    const tSlot = slotWidth1D(aFull, hh);
+    if (y <= 1e-6) {
+      a1 = 1e-6; p1 = ww; rh1 = 1e-6 / ww; tw1 = ww; sur = 0;
+    } else if (y < hh) {
+      a1 = ww * y;
+      p1 = ww + 2.0 * y;
+      rh1 = a1 / p1;
+      tw1 = y < 0.97 * hh ? ww : ww - (ww - tSlot) * ((y - 0.97 * hh) / (0.03 * hh));
+      if (tw1 < tSlot) tw1 = tSlot;
+      sur = 0;
+    } else {
+      a1 = aFull + tSlot * (y - hh);
+      p1 = pFull;
+      rh1 = aFull / pFull;
+      tw1 = tSlot;
+      sur = 1;
+    }
+  } else {
+    const d = h > 0.0 ? h : w > 0.0 ? w : 0.3;
+    const dd = d > 0.05 ? d : 0.05;
+    const r = 0.5 * dd;
+    const aFull = Math.PI * r * r;
+    const pFull = Math.PI * dd;
+    const tSlot = slotWidth1D(aFull, dd);
+    const yTrans = 0.98 * dd;
+    if (y <= 1e-6) {
+      a1 = 1e-6; p1 = 1e-4; rh1 = 1e-2; tw1 = 0.05 * dd; sur = 0;
+    } else if (y < yTrans) {
+      let cosArg = (r - y) / r;
+      if (cosArg < -1.0) cosArg = -1.0;
+      else if (cosArg > 1.0) cosArg = 1.0;
+      const theta = 2.0 * Math.acos(cosArg);
+      a1 = Math.max(0.5 * r * r * (theta - Math.sin(theta)), 1e-6);
+      p1 = Math.max(r * theta, 1e-4);
+      tw1 = Math.max(2.0 * Math.sqrt(Math.max(0.0, y * (dd - y))), tSlot);
+      rh1 = Math.max(a1 / p1, 1e-4);
+      sur = 0;
+    } else {
+      let cosArgT = (r - yTrans) / r;
+      if (cosArgT < -1.0) cosArgT = -1.0;
+      else if (cosArgT > 1.0) cosArgT = 1.0;
+      const thetaT = 2.0 * Math.acos(cosArgT);
+      const aT = 0.5 * r * r * (thetaT - Math.sin(thetaT));
+      const pT = r * thetaT;
+      const extraY = y - yTrans;
+      a1 = Math.max(aT + tSlot * extraY, 1e-6);
+      const frac = Math.min(1.0, extraY / Math.max(0.02 * dd, 1e-4));
+      p1 = Math.max(Math.min(pFull, pT + 2.0 * (pFull - pT) * frac), 1e-4);
+      rh1 = y >= dd ? Math.max(aFull / pFull, 1e-4) : Math.max(a1 / p1, 1e-4);
+      tw1 = tSlot;
+      sur = y >= dd ? 1 : 0;
+    }
+  }
+  out5[0] = a1 * cells;
+  out5[1] = p1;
+  out5[2] = rh1;
+  out5[3] = tw1 * cells;
+  out5[4] = sur;
+}
+
+function criticalDepth1D(isRect, w, h, cells, qAbs) {
+  if (qAbs <= 1e-5) return 0.0;
+  const q1 = qAbs / Math.max(1, cells);
+  if (isRect) {
+    const ww = Math.max(w, 0.05);
+    const yc = Math.cbrt((q1 * q1) / (G * ww * ww));
+    return Math.min(0.96 * Math.max(h, 0.1), yc);
+  }
+  const d = Math.max(h > 0 ? h : w, 0.1);
+  const yc = d * 1.01 * Math.pow(q1 / Math.sqrt(G * Math.pow(d, 5)), 0.506);
+  return Math.min(0.96 * d, yc);
+}
+
+function weirOrificeFlow1D(hUp, hDn, crest) {
+  const du = hUp - crest;
+  if (du <= 1e-4) return 0.0;
+  const dd = Math.max(0.0, hDn - crest);
+  const dh = Math.max(0.0, hUp - Math.max(crest, hDn));
+  let qWeir = 1.7 * 3.14 * Math.pow(du, 1.5);
+  if (dd > 0.0 && du > 1e-5) {
+    const ratio = Math.min(0.999, dd / du);
+    qWeir *= Math.pow(Math.max(0.0, 1.0 - Math.pow(ratio, 1.5)), 0.385);
+  }
+  const qOrif = 0.6 * 0.8 * Math.sqrt(2.0 * G * dh);
+  return qWeir < qOrif ? qWeir : qOrif;
+}
+
+function buildAutoRepaired1DNetwork(csdiPipes, grid, active, isOcean, isRural, tideMpd) {
+  const { nx, ny, dx, dy, bounds, z } = grid;
+  const [west, south, east, north] = bounds;
+  const nCells = nx * ny;
+  const cellArea = dx * dy;
+  const midLatRad = (((south + north) * 0.5) * Math.PI) / 180.0;
+  const mPerLon = 111320.0 * Math.cos(midLatRad);
+  const mPerLat = 110740.0;
+
+  const nodeMap = new Map();
+  const nodeLon = [];
+  const nodeLat = [];
+  const nodeR = [];
+  const nodeC = [];
+  const nodeCell = [];
+  const nodeGL = [];
+  const nodeKnownIlSum = [];
+  const nodeKnownIlCnt = [];
+  const nodeMaxW = [];
+  const nodeMaxH = [];
+  const nodeMaxCells = [];
+  const nodeIs2D = [];
+
+  const getOrAddNode = (lon, lat) => {
+    const key = `${Math.round(lon * 50000)}_${Math.round(lat * 50000)}`;
+    const existing = nodeMap.get(key);
+    if (existing !== undefined) return existing;
+    const ni = nodeLon.length;
+    nodeMap.set(key, ni);
+    nodeLon.push(lon);
+    nodeLat.push(lat);
+
+    const c0 = Math.min(nx - 1, Math.max(0, Math.floor(((lon - west) / (east - west)) * nx)));
+    const r0 = Math.min(ny - 1, Math.max(0, Math.floor(((north - lat) / (north - south)) * ny)));
+    let cellIdx = -1;
+    let gl = z[r0 * nx + c0];
+    if (active[r0 * nx + c0]) {
+      cellIdx = r0 * nx + c0;
+    } else {
+      for (let rad = 1; rad <= 2 && cellIdx < 0; rad++) {
+        for (let dr = -rad; dr <= rad && cellIdx < 0; dr++) {
+          for (let dc = -rad; dc <= rad; dc++) {
+            const rr = r0 + dr, cc = c0 + dc;
+            if (rr >= 0 && rr < ny && cc >= 0 && cc < nx) {
+              const idx = rr * nx + cc;
+              if (active[idx]) {
+                cellIdx = idx;
+                gl = z[idx];
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+    if (!Number.isFinite(gl) || gl < -5.0) gl = 1.5;
+
+    nodeR.push(r0);
+    nodeC.push(c0);
+    nodeCell.push(cellIdx);
+    nodeGL.push(gl);
+    nodeKnownIlSum.push(0.0);
+    nodeKnownIlCnt.push(0);
+    nodeMaxW.push(0.45);
+    nodeMaxH.push(0.45);
+    nodeMaxCells.push(1);
+    nodeIs2D.push(cellIdx >= 0 ? 1 : 0);
+    return ni;
+  };
+
+  const links = [];
+  for (let i = 0; i < csdiPipes.length; i++) {
+    const p = csdiPipes[i];
+    if (!p || !Array.isArray(p.coords) || p.coords.length < 2) continue;
+    const c0 = p.coords[0];
+    const cEnd = p.coords[p.coords.length - 1];
+    const usIdx = getOrAddNode(c0[0], c0[1]);
+    const dsIdx = getOrAddNode(cEnd[0], cEnd[1]);
+    if (usIdx === dsIdx) continue;
+
+    const wM = p.wMm > 0 ? Math.max(0.225, p.wMm / 1000.0) : 0.6;
+    const hM = p.hMm > 0 ? Math.max(0.225, p.hMm / 1000.0) : wM;
+    const isRect = p.kind === 2 || (p.hMm > 0 && Math.abs(p.hMm - p.wMm) > 50) ? 1 : 0;
+    const cells = Math.max(1, Math.min(8, p.cells || 1));
+
+    const geoLen = Math.hypot((cEnd[0] - c0[0]) * mPerLon, (cEnd[1] - c0[1]) * mPerLat);
+    const lenM = Math.max(8.0, p.lenM > 1.0 ? p.lenM : geoLen);
+
+    let usIl = p.usIl;
+    let dsIl = p.dsIl;
+    const usGl = nodeGL[usIdx];
+    const dsGl = nodeGL[dsIdx];
+
+    // Sign-flip sanity check (e.g. Tuen Mun audit caught SLH1000430.1: -2.48 vs +2.48)
+    if (usIl !== null && dsIl !== null && usIl < -2.0 && dsIl > 0.0 && -usIl <= usGl - 0.3) {
+      usIl = -usIl;
+    }
+    if (dsIl !== null && usIl !== null && dsIl < -2.0 && usIl > 0.0 && -dsIl <= dsGl - 0.3) {
+      dsIl = -dsIl;
+    }
+    if (usIl !== null && (usIl < -6.0 || usIl > usGl - 0.25)) usIl = null;
+    if (dsIl !== null && (dsIl < -6.0 || dsIl > dsGl - 0.25)) dsIl = null;
+
+    if (usIl !== null) {
+      nodeKnownIlSum[usIdx] += usIl;
+      nodeKnownIlCnt[usIdx]++;
+    }
+    if (dsIl !== null) {
+      nodeKnownIlSum[dsIdx] += dsIl;
+      nodeKnownIlCnt[dsIdx]++;
+    }
+
+    if (wM > nodeMaxW[usIdx]) nodeMaxW[usIdx] = wM;
+    if (wM > nodeMaxW[dsIdx]) nodeMaxW[dsIdx] = wM;
+    if (hM > nodeMaxH[usIdx]) nodeMaxH[usIdx] = hM;
+    if (hM > nodeMaxH[dsIdx]) nodeMaxH[dsIdx] = hM;
+    if (cells > nodeMaxCells[usIdx]) nodeMaxCells[usIdx] = cells;
+    if (cells > nodeMaxCells[dsIdx]) nodeMaxCells[dsIdx] = cells;
+
+    links.push({
+      usIdx,
+      dsIdx,
+      lenM,
+      wM,
+      hM,
+      isRect,
+      cells,
+      kind: p.kind,
+      fid: p.fid || "",
+      coords: p.coords
+    });
+  }
+
+  const nNodes = nodeLon.length;
+  const nLinks = links.length;
+  if (nNodes === 0 || nLinks === 0) {
+    return { nNodes: 0, nConduits: 0, nBoxCulverts: 0 };
+  }
+
+  // CSR adjacency lists
+  const inDeg = new Int32Array(nNodes);
+  const outDeg = new Int32Array(nNodes);
+  for (let li = 0; li < nLinks; li++) {
+    outDeg[links[li].usIdx]++;
+    inDeg[links[li].dsIdx]++;
+  }
+  const inHead = new Int32Array(nNodes + 1);
+  const outHead = new Int32Array(nNodes + 1);
+  for (let i = 0; i < nNodes; i++) {
+    inHead[i + 1] = inHead[i] + inDeg[i];
+    outHead[i + 1] = outHead[i] + outDeg[i];
+  }
+  const inLinks = new Int32Array(inHead[nNodes]);
+  const outLinks = new Int32Array(outHead[nNodes]);
+  const inCur = new Int32Array(inHead);
+  const outCur = new Int32Array(outHead);
+  for (let li = 0; li < nLinks; li++) {
+    inLinks[inCur[links[li].dsIdx]++] = li;
+    outLinks[outCur[links[li].usIdx]++] = li;
+  }
+
+  // Node invert seeding & BFS topological interpolation
+  const inv = new Float64Array(nNodes);
+  const ilSrc = new Uint8Array(nNodes); // 2=known, 1=interp, 0=est
+  let nKnownIl = 0;
+  for (let i = 0; i < nNodes; i++) {
+    if (nodeKnownIlCnt[i] > 0) {
+      inv[i] = nodeKnownIlSum[i] / nodeKnownIlCnt[i];
+      ilSrc[i] = 2;
+      nKnownIl++;
+    } else {
+      inv[i] = NaN;
+    }
+  }
+
+  // BFS from known nodes upstream/downstream to interpolate missing node inverts
+  const upIl = new Float64Array(nNodes);
+  const upDist = new Float64Array(nNodes);
+  const dnIl = new Float64Array(nNodes);
+  const dnDist = new Float64Array(nNodes);
+  upIl.fill(NaN); upDist.fill(1e9);
+  dnIl.fill(NaN); dnDist.fill(1e9);
+
+  const qArr = new Int32Array(nNodes * 4);
+  let qh = 0, qt = 0;
+  for (let i = 0; i < nNodes; i++) {
+    if (ilSrc[i] === 2) {
+      upIl[i] = inv[i]; upDist[i] = 0.0;
+      qArr[qt++] = i;
+    }
+  }
+  while (qh < qt) {
+    const u = qArr[qh++];
+    const d0 = upDist[u];
+    const s0 = outHead[u], s1 = outHead[u + 1];
+    for (let k = s0; k < s1; k++) {
+      const li = outLinks[k];
+      const v = links[li].dsIdx;
+      if (ilSrc[v] === 2) continue;
+      const nd = d0 + links[li].lenM;
+      if (nd < upDist[v] && qt < qArr.length) {
+        upDist[v] = nd;
+        upIl[v] = upIl[u];
+        qArr[qt++] = v;
+      }
+    }
+  }
+  qh = 0; qt = 0;
+  for (let i = 0; i < nNodes; i++) {
+    if (ilSrc[i] === 2) {
+      dnIl[i] = inv[i]; dnDist[i] = 0.0;
+      qArr[qt++] = i;
+    }
+  }
+  while (qh < qt) {
+    const v = qArr[qh++];
+    const d0 = dnDist[v];
+    const s0 = inHead[v], s1 = inHead[v + 1];
+    for (let k = s0; k < s1; k++) {
+      const li = inLinks[k];
+      const u = links[li].usIdx;
+      if (ilSrc[u] === 2) continue;
+      const nd = d0 + links[li].lenM;
+      if (nd < dnDist[u] && qt < qArr.length) {
+        dnDist[u] = nd;
+        dnIl[u] = dnIl[v];
+        qArr[qt++] = u;
+      }
+    }
+  }
+
+  let nInterpIl = 0;
+  let nEstIl = 0;
+  for (let i = 0; i < nNodes; i++) {
+    if (ilSrc[i] === 2) continue;
+    const hasU = Number.isFinite(upIl[i]);
+    const hasD = Number.isFinite(dnIl[i]);
+    if (hasU && hasD) {
+      const wt = upDist[i] / Math.max(1.0, upDist[i] + dnDist[i]);
+      const val = upIl[i] * (1.0 - wt) + dnIl[i] * wt;
+      inv[i] = Math.min(nodeGL[i] - 0.3, Math.max(-5.5, val));
+      ilSrc[i] = 1;
+      nInterpIl++;
+    } else if (hasU) {
+      const val = upIl[i] - Math.min(1.5, 0.002 * upDist[i]);
+      inv[i] = Math.min(nodeGL[i] - 0.3, Math.max(-5.5, val));
+      ilSrc[i] = 1;
+      nInterpIl++;
+    } else if (hasD) {
+      const val = dnIl[i] + Math.min(2.0, 0.002 * dnDist[i]);
+      inv[i] = Math.min(nodeGL[i] - 0.3, Math.max(-5.5, val));
+      ilSrc[i] = 1;
+      nInterpIl++;
+    } else {
+      const cover = Math.max(1.2, nodeMaxH[i] + 0.8);
+      inv[i] = Math.max(-3.0, nodeGL[i] - cover);
+      ilSrc[i] = 0;
+      nEstIl++;
+    }
+  }
+
+  // 3 monotonicity passes ensuring downstream invert <= upstream invert - 0.0005*L
+  for (let pass = 0; pass < 3; pass++) {
+    for (let li = 0; li < nLinks; li++) {
+      const u = links[li].usIdx, v = links[li].dsIdx;
+      const maxDs = inv[u] - 0.0005 * links[li].lenM;
+      if (inv[v] > maxDs) inv[v] = Math.max(-6.0, maxDs);
+    }
+  }
+
+  // Outfall classification (2=coastal, 1=domain perimeter free/tidal outfall, 0=internal)
+  const outfallType = new Uint8Array(nNodes);
+  const outfallHead = new Float64Array(nNodes);
+  const is2D = new Uint8Array(nNodes);
+  const chamberArea = new Float64Array(nNodes);
+  const perimMarginLon = 45.0 / Math.max(1000.0, mPerLon);
+  const perimMarginLat = 45.0 / mPerLat;
+  let nOutfalls = 0;
+  let nCoastalOutfalls = 0;
+
+  const isNearOcean = (r0, c0, maxRad) => {
+    for (let dr = -maxRad; dr <= maxRad; dr++) {
+      const rr = r0 + dr;
+      if (rr < 0 || rr >= ny) continue;
+      for (let dc = -maxRad; dc <= maxRad; dc++) {
+        const cc = c0 + dc;
+        if (cc < 0 || cc >= nx) continue;
+        if (isOcean[rr * nx + cc]) return true;
+      }
+    }
+    return false;
+  };
+
+  for (let i = 0; i < nNodes; i++) {
+    chamberArea[i] = Math.max(2.0, Math.min(25.0, 2.5 * nodeMaxW[i] * nodeMaxCells[i]));
+    is2D[i] = nodeIs2D[i];
+    if (outDeg[i] === 0) {
+      const nearSea = isNearOcean(nodeR[i], nodeC[i], 8);
+      const nearEdge =
+        nodeLon[i] <= west + perimMarginLon ||
+        nodeLon[i] >= east - perimMarginLon ||
+        nodeLat[i] <= south + perimMarginLat ||
+        nodeLat[i] >= north - perimMarginLat;
+      if (nearSea || (nodeGL[i] <= Math.max(tideMpd + 0.8, 2.2) && isNearOcean(nodeR[i], nodeC[i], 14))) {
+        outfallType[i] = 2;
+        outfallHead[i] = Math.max(inv[i], tideMpd);
+        is2D[i] = 0;
+        nOutfalls++;
+        nCoastalOutfalls++;
+      } else if (nearEdge) {
+        outfallType[i] = 1;
+        outfallHead[i] =
+          inv[i] < tideMpd - 0.1 && nodeGL[i] <= tideMpd + 1.8
+            ? Math.max(inv[i], tideMpd)
+            : inv[i] + 0.35 * nodeMaxH[i];
+        is2D[i] = 0;
+        nOutfalls++;
+      } else if (isOcean[nodeR[i] * nx + nodeC[i]]) {
+        outfallType[i] = 2;
+        outfallHead[i] = Math.max(inv[i], tideMpd);
+        is2D[i] = 0;
+        nOutfalls++;
+        nCoastalOutfalls++;
+      }
+    }
+  }
+
+  // Assign urban cells within 150m of a non-outfall manhole to 1D subcatchment (zero double counting)
+  const bucketSize = 10; // ~130m buckets
+  const bCols = Math.ceil(nx / bucketSize);
+  const bRows = Math.ceil(ny / bucketSize);
+  const buckets = new Array(bCols * bRows);
+  for (let i = 0; i < nNodes; i++) {
+    if (outfallType[i] > 0) continue;
+    const br = Math.min(bRows - 1, (nodeR[i] / bucketSize) | 0);
+    const bc = Math.min(bCols - 1, (nodeC[i] / bucketSize) | 0);
+    const bi = br * bCols + bc;
+    if (!buckets[bi]) buckets[bi] = [];
+    buckets[bi].push(i);
+  }
+
+  const urbanTo1D = new Uint8Array(nCells);
+  const subAreaM2 = new Float64Array(nNodes);
+  let urbanTotal = 0;
+  let urbanPiped = 0;
+  const maxDist2 = 150.0 * 150.0;
+
+  for (let r = 0; r < ny; r++) {
+    const br0 = (r / bucketSize) | 0;
+    const cOff = r * nx;
+    for (let c = 0; c < nx; c++) {
+      const idx = cOff + c;
+      if (!active[idx] || isRural[idx]) continue;
+      urbanTotal++;
+      const bc0 = (c / bucketSize) | 0;
+      let bestNi = -1;
+      let bestD2 = maxDist2;
+      for (let dbr = -1; dbr <= 1; dbr++) {
+        const br = br0 + dbr;
+        if (br < 0 || br >= bRows) continue;
+        for (let dbc = -1; dbc <= 1; dbc++) {
+          const bc = bc0 + dbc;
+          if (bc < 0 || bc >= bCols) continue;
+          const list = buckets[br * bCols + bc];
+          if (!list) continue;
+          for (let k = 0; k < list.length; k++) {
+            const ni = list[k];
+            const ddx = (c - nodeC[ni]) * dx;
+            const ddy = (r - nodeR[ni]) * dy;
+            const d2 = ddx * ddx + ddy * ddy;
+            if (d2 < bestD2) {
+              bestD2 = d2;
+              bestNi = ni;
+            }
+          }
+        }
+      }
+      if (bestNi >= 0) {
+        urbanTo1D[idx] = 1;
+        subAreaM2[bestNi] += cellArea;
+        urbanPiped++;
+      }
+    }
+  }
+
+  // Flat typed arrays for fast V8 JIT 1D stepping
+  const lUs = new Int32Array(nLinks);
+  const lDs = new Int32Array(nLinks);
+  const lLen = new Float64Array(nLinks);
+  const lW = new Float64Array(nLinks);
+  const lH = new Float64Array(nLinks);
+  const lCells = new Int32Array(nLinks);
+  const lIsRect = new Uint8Array(nLinks);
+  const lUsInv = new Float64Array(nLinks);
+  const lDsInv = new Float64Array(nLinks);
+  const lGrad = new Float64Array(nLinks);
+  let nBoxCulverts = 0;
+  for (let li = 0; li < nLinks; li++) {
+    const lk = links[li];
+    lUs[li] = lk.usIdx;
+    lDs[li] = lk.dsIdx;
+    lLen[li] = lk.lenM;
+    lW[li] = lk.wM;
+    lH[li] = lk.hM;
+    lCells[li] = lk.cells;
+    lIsRect[li] = lk.isRect;
+    lUsInv[li] = inv[lk.usIdx];
+    lDsInv[li] = inv[lk.dsIdx];
+    lGrad[li] = (inv[lk.usIdx] - inv[lk.dsIdx]) / Math.max(lk.lenM, 1e-6);
+    if (lk.kind === 2) nBoxCulverts++;
+  }
+
+  // Precompute active urban subcatchment nodes
+  const subNodeIdx = [];
+  for (let i = 0; i < nNodes; i++) {
+    if (subAreaM2[i] > 0.0) subNodeIdx.push(i);
+  }
+
+  return {
+    nNodes,
+    nConduits: nLinks,
+    nBoxCulverts,
+    nOutfalls,
+    nCoastalOutfalls,
+    nKnownIl,
+    nInterpIl,
+    nEstIl,
+    pipedUrbanPct: urbanTotal > 0 ? Math.round((urbanPiped / urbanTotal) * 100) : 0,
+    nodeLon: Float64Array.from(nodeLon),
+    nodeLat: Float64Array.from(nodeLat),
+    nodeCell: Int32Array.from(nodeCell),
+    nodeGL: Float64Array.from(nodeGL),
+    inv,
+    ilSrc,
+    chamberArea,
+    is2D,
+    outfallType,
+    outfallHead,
+    inHead,
+    inLinks,
+    outHead,
+    outLinks,
+    lUs,
+    lDs,
+    lLen,
+    lW,
+    lH,
+    lCells,
+    lIsRect,
+    lUsInv,
+    lDsInv,
+    lGrad,
+    linksMeta: links,
+    urbanTo1D,
+    subNodeIdx: Int32Array.from(subNodeIdx),
+    subAreaM2
+  };
+}
+
+function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd, grid, csdiPipes = null }) {
   const { nx, ny, dx, dy, bounds, z, isOcean, buildingMask } = grid;
   const nCells = nx * ny;
   const cellArea = dx * dy;
@@ -764,6 +1325,55 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
         continue;
       }
       active[i] = 1;
+    }
+  }
+
+  // Prune enclosed building courtyards/pits unreachable from perimeter or coast
+  // Prevents trapped single-cell pockets from piling tributary/surcharge water to 20m+ and collapsing CFL dt
+  if (buildingCellsBlocked > 0) {
+    const reach = new Uint8Array(nCells);
+    const bfsOpen = new Int32Array(nCells);
+    let rqh = 0, rqt = 0;
+    for (let r = 0; r < ny; r++) {
+      const rOff = r * nx;
+      for (let c = 0; c < nx; c++) {
+        const i = rOff + c;
+        if (!active[i] || reach[i]) continue;
+        const onPerim = r === 0 || r === ny - 1 || c === 0 || c === nx - 1;
+        const nearSea =
+          (c > 0 && isOcean[i - 1]) ||
+          (c + 1 < nx && isOcean[i + 1]) ||
+          (r > 0 && isOcean[i - nx]) ||
+          (r + 1 < ny && isOcean[i + nx]);
+        if (onPerim || nearSea) {
+          reach[i] = 1;
+          bfsOpen[rqt++] = i;
+        }
+      }
+    }
+    while (rqh < rqt) {
+      const cur = bfsOpen[rqh++];
+      const rr = (cur / nx) | 0;
+      const cc = cur % nx;
+      if (cc > 0) {
+        const nb = cur - 1;
+        if (active[nb] && !reach[nb]) { reach[nb] = 1; bfsOpen[rqt++] = nb; }
+      }
+      if (cc + 1 < nx) {
+        const nb = cur + 1;
+        if (active[nb] && !reach[nb]) { reach[nb] = 1; bfsOpen[rqt++] = nb; }
+      }
+      if (rr > 0) {
+        const nb = cur - nx;
+        if (active[nb] && !reach[nb]) { reach[nb] = 1; bfsOpen[rqt++] = nb; }
+      }
+      if (rr + 1 < ny) {
+        const nb = cur + nx;
+        if (active[nb] && !reach[nb]) { reach[nb] = 1; bfsOpen[rqt++] = nb; }
+      }
+    }
+    for (let i = 0; i < nCells; i++) {
+      if (active[i] && !reach[i]) active[i] = 0;
     }
   }
 
@@ -906,8 +1516,21 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
         externalTribCount++;
         externalTribAreaM2 += areaM2;
       }
+      const gridIndices = [gridIdx];
+      const gr0 = (gridIdx / nx) | 0;
+      const gc0 = gridIdx % nx;
+      const nOffs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+      for (let oi = 0; oi < nOffs.length && gridIndices.length < 5; oi++) {
+        const rr = gr0 + nOffs[oi][0];
+        const cc = gc0 + nOffs[oi][1];
+        if (rr >= 0 && rr < ny && cc >= 0 && cc < nx) {
+          const ni = rr * nx + cc;
+          if (active[ni]) gridIndices.push(ni);
+        }
+      }
       externalInflows.push({
         gridIdx,
+        gridIndices,
         areaUrbM2,
         areaRurM2,
         kUrb: Math.max(tcUrbMin * 30.0, 120.0),
@@ -948,6 +1571,29 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
   }
   const urbanCount = activeLandCount - ruralCount;
   const ruralCellPct = activeLandCount > 0 ? (ruralCount / activeLandCount) * 100.0 : 0.0;
+
+  // Optional Pro 1D-2D CSDI Coupled Pipe Network
+  let net1d = null;
+  let pipe1dEmpty = false;
+  if (mode === "pro1d2d") {
+    if (Array.isArray(csdiPipes) && csdiPipes.length > 0) {
+      const built = buildAutoRepaired1DNetwork(csdiPipes, grid, active, isOcean, isRural, tideMpd);
+      if (built.nConduits > 0) {
+        net1d = built;
+      } else {
+        pipe1dEmpty = true;
+      }
+    } else {
+      pipe1dEmpty = true;
+    }
+  }
+  let unpipedUrbanCount = urbanCount;
+  if (net1d) {
+    unpipedUrbanCount = 0;
+    for (let i = 0; i < nCells; i++) {
+      if (active[i] && !isRural[i] && !net1d.urbanTo1D[i]) unpipedUrbanCount++;
+    }
+  }
 
   const upRunoffCoeff = 0.85;
   const upInitLossMm = 1.0;
@@ -996,7 +1642,7 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
   }
 
   const hMin = 0.002;
-  const cfl = 0.45;
+  const cfl = 0.60;
   const minDxDy = Math.min(dx, dy);
   const cbOut = 0.5 * Math.sqrt(G);
   const cbIn = 0.45 * Math.sqrt(G);
@@ -1019,7 +1665,83 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
   const frames = [];
 
   let storageStartM3 = 0.0;
+  let storageStart1DM3 = 0.0;
   let hMaxGlobal = 0.05;
+
+  // 1D state arrays (allocated only in pro1d2d mode)
+  let head1 = null, peakHead1 = null, q1 = null, newQ1 = null, adjTw1 = null;
+  let peakQ1 = null, peakV1 = null, maxSurRatio1 = null;
+  let vol12 = null, vol21 = null, qEx = null, runoffQ = null;
+  let subS1 = null, subS2 = null;
+  let vRunoff1D = 0.0, vOut1D = 0.0, peakQOut1D = 0.0, maxPipeV1D = 0.0;
+  let lastSubCumMm = 0.0;
+  const spU = new Float64Array(5);
+  const spD = new Float64Array(5);
+  const kRes1D = 2.0 / (5.0 * 60.0); // 2-stage linear reservoir, tc = 5 min
+  const manningN1D = 0.015;
+  const kEff1D = 0.7; // K_us=0.5 + K_ds=0.2
+
+  if (net1d) {
+    const nN = net1d.nNodes;
+    const nL = net1d.nConduits;
+    head1 = new Float64Array(nN);
+    peakHead1 = new Float64Array(nN);
+    q1 = new Float64Array(nL);
+    newQ1 = new Float64Array(nL);
+    adjTw1 = new Float64Array(nN);
+    peakQ1 = new Float64Array(nL);
+    peakV1 = new Float64Array(nL);
+    maxSurRatio1 = new Float64Array(nL);
+    vol12 = new Float64Array(nN);
+    vol21 = new Float64Array(nN);
+    qEx = new Float64Array(nN);
+    runoffQ = new Float64Array(nN);
+    subS1 = new Float64Array(nN);
+    subS2 = new Float64Array(nN);
+
+    for (let ni = 0; ni < nN; ni++) {
+      head1[ni] = net1d.outfallType[ni] > 0 ? net1d.outfallHead[ni] : net1d.inv[ni];
+    }
+
+    // Hydrostatic t=0 BFS back from coastal outfalls so pipes below tideMpd don't cause a surge shock
+    if (tideMpd > 0.0) {
+      const vis1 = new Uint8Array(nN);
+      const qBfs = new Int32Array(nN);
+      let bh = 0, bt = 0;
+      for (let ni = 0; ni < nN; ni++) {
+        if (net1d.outfallType[ni] === 2) {
+          vis1[ni] = 1;
+          qBfs[bt++] = ni;
+        }
+      }
+      while (bh < bt) {
+        const v = qBfs[bh++];
+        const s0 = net1d.inHead[v], s1 = net1d.inHead[v + 1];
+        for (let k = s0; k < s1; k++) {
+          const u = net1d.lUs[net1d.inLinks[k]];
+          if (!vis1[u] && net1d.inv[u] < tideMpd - 0.02) {
+            vis1[u] = 1;
+            head1[u] = Math.max(net1d.inv[u], tideMpd);
+            qBfs[bt++] = u;
+          }
+        }
+      }
+    }
+    for (let ni = 0; ni < nN; ni++) {
+      peakHead1[ni] = head1[ni];
+      if (net1d.outfallType[ni] === 0) {
+        storageStart1DM3 += net1d.chamberArea[ni] * Math.max(0.0, head1[ni] - net1d.inv[ni]);
+      }
+    }
+    for (let li = 0; li < nL; li++) {
+      const u = net1d.lUs[li], d = net1d.lDs[li];
+      const du = Math.max(0.0, head1[u] - net1d.lUsInv[li]);
+      const dd = Math.max(0.0, head1[d] - net1d.lDsInv[li]);
+      sectionProps1D(net1d.lIsRect[li], net1d.lW[li], net1d.lH[li], net1d.lCells[li], du, spU);
+      sectionProps1D(net1d.lIsRect[li], net1d.lW[li], net1d.lH[li], net1d.lCells[li], dd, spD);
+      storageStart1DM3 += 0.5 * (spU[0] + spD[0]) * net1d.lLen[li];
+    }
+  }
 
   // Sea-connected hydrostatic coastal initialization (eliminates t=0 dry-bed surge velocity spike)
   if (tideMpd > 0.0) {
@@ -1081,15 +1803,18 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
 
   let tS = 0.0;
   let nextFrameT = frameIntervalS;
+  const dtCouple1D = 3.0;
+  let lastCoupleT = 0.0;
+  let nextCoupleT = dtCouple1D;
   let lastProgressPct = -1;
   let stepCount = 0;
   const tWall0 = performance.now();
 
   while (tS < durationS - 1e-9) {
-    // 1. Adaptive CFL timestep
-    const cWave = Math.sqrt(G * Math.max(hMaxGlobal, 0.05));
+    // 1. Adaptive CFL timestep (cap wave depth at 6m so one hillside pit cannot stall whole domain)
+    const cWave = Math.sqrt(G * Math.min(6.0, Math.max(hMaxGlobal, 0.05)));
     let dt = (cfl * minDxDy) / Math.max(cWave, 0.1);
-    dt = Math.min(1.5, Math.max(0.05, dt));
+    dt = Math.min(1.8, Math.max(0.05, dt));
     if (tS + dt > durationS) dt = durationS - tS;
 
     const dtHr = dt / 3600.0;
@@ -1100,6 +1825,7 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
     cumRainMm += dRainMm;
 
     // 1b. Per-cell rainfall loss: Urban (IL=1mm, PR=0.85 - drainMmHr) vs. Rural (SCS-CN=72, Ia=0.05S)
+    // In pro1d2d mode, urban cells within 150m of a manhole route to 1D instead (zero double counting)
     if (rawRainMmHr > 0) {
       const excessUrbMm = Math.max(0.0, cumRainMm - upInitLossMm) - Math.max(0.0, prevCumMm - upInitLossMm);
       const urbRateMmHr = (excessUrbMm * upRunoffCoeff) / dtHr;
@@ -1110,10 +1836,20 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
       const dhRur = Math.max(0.0, qRurNew - qRurPrev) * 1e-3;
 
       if (dhUrb > 0 || dhRur > 0) {
-        for (let i = 0; i < nCells; i++) {
-          if (active[i]) h[i] += isRural[i] ? dhRur : dhUrb;
+        if (!net1d) {
+          for (let i = 0; i < nCells; i++) {
+            if (active[i]) h[i] += isRural[i] ? dhRur : dhUrb;
+          }
+          volRainInM3 += (urbanCount * dhUrb + ruralCount * dhRur) * cellArea;
+        } else {
+          const u1d = net1d.urbanTo1D;
+          for (let i = 0; i < nCells; i++) {
+            if (!active[i]) continue;
+            if (isRural[i]) h[i] += dhRur;
+            else if (!u1d[i]) h[i] += dhUrb;
+          }
+          volRainInM3 += (unpipedUrbanCount * dhUrb + ruralCount * dhRur) * cellArea;
         }
-        volRainInM3 += (urbanCount * dhUrb + ruralCount * dhRur) * cellArea;
       }
       if (ruralCount > 0) {
         volInfiltratedM3 += ruralCount * cellArea * Math.max(0.0, dRainMm * 1e-3 - dhRur);
@@ -1148,7 +1884,11 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
         if (qTot > 0) {
           const dVol = qTot * dt;
           volUpInM3 += dVol;
-          h[tr.gridIdx] += dVol / cellArea;
+          const gList = tr.gridIndices;
+          const shareDh = dVol / (gList.length * cellArea);
+          for (let gi = 0; gi < gList.length; gi++) {
+            h[gList[gi]] += shareDh;
+          }
         }
       }
     }
@@ -1169,7 +1909,7 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
           const hflow = Math.max(etaL, etaR) - Math.max(zL, zR);
           if (hflow > hMin) {
             const qOld = qx[f];
-            const denom = 1.0 + (G * dt * n2x[f] * Math.abs(qOld)) / Math.pow(hflow, 7.0 / 3.0);
+            const denom = 1.0 + (G * dt * n2x[f] * Math.abs(qOld)) / (hflow * hflow * Math.cbrt(hflow));
             let qNew = (qOld + G * dt * hflow * ((etaL - etaR) / dx)) / denom;
             const qCap = 1.2 * hflow * Math.sqrt(G * hflow);
             if (qNew > qCap) qNew = qCap;
@@ -1186,14 +1926,14 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
           const etaL = zL + hL;
           const headOut = etaL - Math.max(zL, tideMpd);
           if (hL > hMin && headOut > hMin) {
-            const qOut = cbOut * Math.pow(headOut, 1.5);
+            const qOut = cbOut * (headOut * Math.sqrt(headOut));
             qx[f] = sf === 1 ? qOut : -qOut;
           } else if (tideMpd > etaL + hMin && tideMpd > zL + hMin) {
             const dSea = tideMpd - zL;
             const dLnd = Math.max(0.0, etaL - zL);
             const subRatio = Math.min(0.999, dLnd / Math.max(dSea, 1e-4));
-            const subm = Math.pow(Math.max(0.0, 1.0 - Math.pow(subRatio, 1.5)), 0.385);
-            let qIn = cbIn * surgeRamp * Math.pow(dSea, 1.5) * subm;
+            const subm = Math.pow(Math.max(0.0, 1.0 - subRatio * Math.sqrt(subRatio)), 0.385);
+            let qIn = cbIn * surgeRamp * (dSea * Math.sqrt(dSea)) * subm;
             const qCap = 0.8 * Math.min(dSea, 2.5) * Math.sqrt(G * Math.min(dSea, 2.5));
             if (qIn > qCap) qIn = qCap;
             qx[f] = sf === 1 ? -qIn : qIn;
@@ -1207,10 +1947,10 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
       // Perimeter X boundaries (respecting tideMpd tailwater so coastal surge does not leak out side walls)
       const leftIdx = cOff;
       const headL = z[leftIdx] + h[leftIdx] - Math.max(z[leftIdx], tideMpd);
-      qx[fOff] = active[leftIdx] && h[leftIdx] > hMin && headL > hMin ? -cbOut * Math.pow(headL, 1.5) : 0.0;
+      qx[fOff] = active[leftIdx] && h[leftIdx] > hMin && headL > hMin ? -cbOut * (headL * Math.sqrt(headL)) : 0.0;
       const rightIdx = cOff + nx - 1;
       const headR = z[rightIdx] + h[rightIdx] - Math.max(z[rightIdx], tideMpd);
-      qx[fOff + nx] = active[rightIdx] && h[rightIdx] > hMin && headR > hMin ? cbOut * Math.pow(headR, 1.5) : 0.0;
+      qx[fOff + nx] = active[rightIdx] && h[rightIdx] > hMin && headR > hMin ? cbOut * (headR * Math.sqrt(headR)) : 0.0;
     }
 
     // 4. Y-direction face fluxes
@@ -1227,7 +1967,7 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
           const hflow = Math.max(etaT, etaB) - Math.max(zT, zB);
           if (hflow > hMin) {
             const qOld = qy[f];
-            const denom = 1.0 + (G * dt * n2y[f] * Math.abs(qOld)) / Math.pow(hflow, 7.0 / 3.0);
+            const denom = 1.0 + (G * dt * n2y[f] * Math.abs(qOld)) / (hflow * hflow * Math.cbrt(hflow));
             let qNew = (qOld + G * dt * hflow * ((etaT - etaB) / dy)) / denom;
             const qCap = 1.2 * hflow * Math.sqrt(G * hflow);
             if (qNew > qCap) qNew = qCap;
@@ -1244,14 +1984,14 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
           const etaL = zL + hL;
           const headOut = etaL - Math.max(zL, tideMpd);
           if (hL > hMin && headOut > hMin) {
-            const qOut = cbOut * Math.pow(headOut, 1.5);
+            const qOut = cbOut * (headOut * Math.sqrt(headOut));
             qy[f] = sf === 1 ? qOut : -qOut;
           } else if (tideMpd > etaL + hMin && tideMpd > zL + hMin) {
             const dSea = tideMpd - zL;
             const dLnd = Math.max(0.0, etaL - zL);
             const subRatio = Math.min(0.999, dLnd / Math.max(dSea, 1e-4));
-            const subm = Math.pow(Math.max(0.0, 1.0 - Math.pow(subRatio, 1.5)), 0.385);
-            let qIn = cbIn * surgeRamp * Math.pow(dSea, 1.5) * subm;
+            const subm = Math.pow(Math.max(0.0, 1.0 - subRatio * Math.sqrt(subRatio)), 0.385);
+            let qIn = cbIn * surgeRamp * (dSea * Math.sqrt(dSea)) * subm;
             const qCap = 0.8 * Math.min(dSea, 2.5) * Math.sqrt(G * Math.min(dSea, 2.5));
             if (qIn > qCap) qIn = qCap;
             qy[f] = sf === 1 ? -qIn : qIn;
@@ -1266,10 +2006,10 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
     // Perimeter Y boundaries (respecting tideMpd tailwater)
     for (let c = 0; c < nx; c++) {
       const headT = z[c] + h[c] - Math.max(z[c], tideMpd);
-      qy[c] = active[c] && h[c] > hMin && headT > hMin ? -cbOut * Math.pow(headT, 1.5) : 0.0;
+      qy[c] = active[c] && h[c] > hMin && headT > hMin ? -cbOut * (headT * Math.sqrt(headT)) : 0.0;
       const botIdx = (ny - 1) * nx + c;
       const headB = z[botIdx] + h[botIdx] - Math.max(z[botIdx], tideMpd);
-      qy[ny * nx + c] = active[botIdx] && h[botIdx] > hMin && headB > hMin ? cbOut * Math.pow(headB, 1.5) : 0.0;
+      qy[ny * nx + c] = active[botIdx] && h[botIdx] > hMin && headB > hMin ? cbOut * (headB * Math.sqrt(headB)) : 0.0;
     }
 
     // 5. Positive-depth cell flux limiter (guarantees h >= 0 & exact volume conservation)
@@ -1373,6 +2113,229 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
     tS += dt;
     stepCount++;
 
+    // 7. Coupled 1D Preissmann Slot dynamic-wave + bidirectional manhole exchange (every ~dtCouple1D = 3.0s)
+    if (net1d && (tS >= nextCoupleT - 1e-9 || tS >= durationS - 1e-9)) {
+      const dtC = tS - lastCoupleT;
+      if (dtC > 1e-6) {
+        lastCoupleT = tS;
+        nextCoupleT = tS + dtCouple1D;
+        const nN = net1d.nNodes;
+        const nL = net1d.nConduits;
+
+      // 7a. Advance 1D urban subcatchments (2-stage linear reservoir, tc = 5 min)
+      const prevEff = Math.max(0.0, lastSubCumMm - upInitLossMm) * upRunoffCoeff;
+      const curEff = Math.max(0.0, cumRainMm - upInitLossMm) * upRunoffCoeff;
+      const dEffM = Math.max(0.0, curEff - prevEff) * 1e-3;
+      lastSubCumMm = cumRainMm;
+
+      runoffQ.fill(0.0);
+      const subNodes = net1d.subNodeIdx;
+      for (let si = 0; si < subNodes.length; si++) {
+        const ni = subNodes[si];
+        const f1 = (dEffM * net1d.subAreaM2[ni]) / dtC;
+        const s1Out = kRes1D * subS1[ni];
+        subS1[ni] = Math.max(0.0, subS1[ni] + (f1 - s1Out) * dtC);
+        const s2Out = kRes1D * subS2[ni];
+        subS2[ni] = Math.max(0.0, subS2[ni] + (s1Out - s2Out) * dtC);
+        runoffQ[ni] = s2Out;
+      }
+
+      // 7b. Bidirectional 1D-2D manhole weir/orifice exchange
+      qEx.fill(0.0);
+      for (let ni = 0; ni < nN; ni++) {
+        if (!net1d.is2D[ni]) continue;
+        const ci = net1d.nodeCell[ni];
+        if (ci < 0) continue;
+        const h1d = head1[ni];
+        const z2d = z[ci];
+        const hd2d = h[ci];
+        const h2d = z2d + hd2d;
+        const crest = Math.max(net1d.nodeGL[ni], z2d);
+        if (h1d > Math.max(crest, h2d) + 1e-4) {
+          const qr = weirOrificeFlow1D(h1d, h2d, crest);
+          const maxV = net1d.chamberArea[ni] * Math.max(0.0, h1d - Math.max(crest, h2d)) * 0.90;
+          const vol = Math.min(qr * dtC, maxV);
+          qEx[ni] = vol / dtC;
+          h[ci] += vol / cellArea;
+          if (h[ci] > maxH[ci]) maxH[ci] = h[ci];
+          vol12[ni] += vol;
+        } else if (h2d > Math.max(crest, h1d) + 1e-4 && hd2d > 5e-4) {
+          const qr = weirOrificeFlow1D(h2d, h1d, crest);
+          const avail = hd2d * cellArea * 0.75;
+          const room = Math.max(0.0, (h2d - h1d) * net1d.chamberArea[ni] * 0.75);
+          const vol = Math.min(qr * dtC, Math.min(avail, room));
+          qEx[ni] = -vol / dtC;
+          h[ci] = Math.max(0.0, h[ci] - vol / cellArea);
+          vol21[ni] += vol;
+        }
+      }
+
+      // 7c. Substep 1D network (semi-implicit dt1 ~ 0.75s)
+      const nSub1D = Math.max(2, Math.round(dtC / 0.75));
+      const dt1 = dtC / nSub1D;
+      const n2 = manningN1D * manningN1D;
+      for (let sub = 0; sub < nSub1D; sub++) {
+        for (let ni = 0; ni < nN; ni++) {
+          if (net1d.outfallType[ni] > 0) head1[ni] = net1d.outfallHead[ni];
+        }
+        adjTw1.fill(0.0);
+
+        // Momentum update
+        for (let li = 0; li < nL; li++) {
+          const u = net1d.lUs[li], d = net1d.lDs[li];
+          const usInv = net1d.lUsInv[li], dsInv = net1d.lDsInv[li];
+          const hu = head1[u], hd = head1[d];
+          const du = hu > usInv ? hu - usInv : 0.0;
+          const dd = hd > dsInv ? hd - dsInv : 0.0;
+          const qp = q1[li];
+          const qAbs = qp < 0 ? -qp : qp;
+          const isRect = net1d.lIsRect[li];
+          const w = net1d.lW[li], hh = net1d.lH[li], cells = net1d.lCells[li];
+          const len = net1d.lLen[li];
+
+          let hdEff = hd;
+          let ddEff = dd;
+          if (qAbs > 1e-3 && du > 0.005 && dd < 0.9 * hh) {
+            const yc = criticalDepth1D(isRect, w, hh, cells, qAbs);
+            const hCrit = dsInv + yc;
+            if (hd < hCrit) {
+              hdEff = Math.min(Math.max(hd, hCrit), hu);
+              ddEff = Math.max(dd, yc);
+            }
+          }
+          const huEff = hu > usInv ? hu : usInv;
+
+          if (du <= 1e-4 && ddEff <= 1e-4) {
+            newQ1[li] = 0.0;
+            continue;
+          }
+          sectionProps1D(isRect, w, hh, cells, du, spU);
+          sectionProps1D(isRect, w, hh, cells, ddEff, spD);
+          if (du > 1e-6) adjTw1[u] += 0.5 * spU[3] * len;
+          if (ddEff > 1e-6) adjTw1[d] += 0.5 * spD[3] * len;
+
+          const aBar = Math.max(0.5 * (spU[0] + spD[0]), 1e-5);
+          const rBar = Math.max(0.5 * (spU[2] + spD[2]), 1e-3);
+          const rBar43 = rBar * Math.cbrt(rBar);
+          const denom =
+            1.0 +
+            dt1 *
+              ((G * n2 * qAbs) / (aBar * rBar43) +
+                (kEff1D * qAbs) / (2.0 * aBar * len));
+          let qNext = (qp - G * aBar * (dt1 / len) * (hdEff - huEff)) / denom;
+
+          if (!spU[4] && !spD[4] && net1d.lGrad[li] > 0.015 && 0.5 * (du + ddEff) > 1e-3 && hdEff < huEff) {
+            const r13 = Math.cbrt(Math.max(spU[2], 1e-4));
+            const qNorm =
+              (1.0 / manningN1D) *
+              spU[0] *
+              (r13 * r13) *
+              Math.sqrt(net1d.lGrad[li]);
+            const tBar = Math.max(0.5 * (spU[3] + spD[3]), 1e-3);
+            const fr = (Math.abs(qNext) / aBar) / Math.sqrt((G * aBar) / tBar);
+            if (fr > 1.05) {
+              const wb = Math.min(1.0, (fr - 1.05) / 0.5);
+              qNext = (1.0 - 0.35 * wb) * qNext + 0.35 * wb * qNorm;
+            }
+          }
+          if (du <= 1e-4 && qNext > 0.0) qNext = 0.0;
+          if (ddEff <= 1e-4 && qNext < 0.0) qNext = 0.0;
+          const vCap = 8.0 * aBar; // velocity sanity guard (8 m/s max in culverts)
+          if (qNext > vCap) qNext = vCap;
+          else if (qNext < -vCap) qNext = -vCap;
+          newQ1[li] = qNext;
+
+          const qa = Math.abs(qNext);
+          if (qa > peakQ1[li]) peakQ1[li] = qa;
+          const vv = qa / aBar;
+          if (vv > peakV1[li]) peakV1[li] = vv;
+          if (vv > maxPipeV1D) maxPipeV1D = vv;
+          const sr = Math.max(du, dd) / hh;
+          if (sr > maxSurRatio1[li]) maxSurRatio1[li] = sr;
+        }
+
+        // Drying safeguard at non-outfall nodes
+        for (let ni = 0; ni < nN; ni++) {
+          if (net1d.outfallType[ni] > 0) continue;
+          const qRun = runoffQ[ni], qxN = qEx[ni];
+          let inSum = qRun - (qxN < 0 ? qxN : 0);
+          let outSum = qxN > 0 ? qxN : 0;
+          const i0 = net1d.inHead[ni], i1 = net1d.inHead[ni + 1];
+          for (let k = i0; k < i1; k++) {
+            const qv = newQ1[net1d.inLinks[k]];
+            if (qv >= 0.0) inSum += qv;
+            else outSum -= qv;
+          }
+          const o0 = net1d.outHead[ni], o1 = net1d.outHead[ni + 1];
+          for (let k = o0; k < o1; k++) {
+            const qv = newQ1[net1d.outLinks[k]];
+            if (qv >= 0.0) outSum += qv;
+            else inSum -= qv;
+          }
+          const avail = net1d.chamberArea[ni] * Math.max(0.0, head1[ni] - net1d.inv[ni]);
+          const maxOut = avail / dt1 + inSum;
+          if (outSum > maxOut && outSum > 1e-12) {
+            const qxPos = qxN > 0 ? qxN : 0;
+            const pOut = outSum - qxPos;
+            const allow = Math.max(0.0, maxOut - qxPos);
+            const sc = pOut > 0 ? Math.min(1.0, allow / Math.max(pOut, 1e-12)) : 1.0;
+            for (let k = o0; k < o1; k++) {
+              const li = net1d.outLinks[k];
+              if (newQ1[li] > 0.0) newQ1[li] *= sc;
+            }
+            for (let k = i0; k < i1; k++) {
+              const li = net1d.inLinks[k];
+              if (newQ1[li] < 0.0) newQ1[li] *= sc;
+            }
+          }
+        }
+        q1.set(newQ1);
+
+        // Continuity update
+        let qOutStep = 0.0;
+        for (let ni = 0; ni < nN; ni++) {
+          let netQ = runoffQ[ni] - qEx[ni];
+          const i0 = net1d.inHead[ni], i1 = net1d.inHead[ni + 1];
+          for (let k = i0; k < i1; k++) netQ += q1[net1d.inLinks[k]];
+          const o0 = net1d.outHead[ni], o1 = net1d.outHead[ni + 1];
+          for (let k = o0; k < o1; k++) netQ -= q1[net1d.outLinks[k]];
+
+          if (net1d.outfallType[ni] > 0) {
+            vOut1D += netQ * dt1;
+            if (netQ > 0) qOutStep += netQ;
+            continue;
+          }
+          vRunoff1D += runoffQ[ni] * dt1;
+          const hOld = head1[ni];
+          const aSurf = Math.max(0.25, net1d.chamberArea[ni] + adjTw1[ni]);
+          const hPred = Math.max(net1d.inv[ni], hOld + (netQ * dt1) / aSurf);
+          const hMid = 0.5 * (hOld + hPred);
+          let adjMid = 0.0;
+          for (let k = o0; k < o1; k++) {
+            const li = net1d.outLinks[k];
+            const dMid = hMid - net1d.lUsInv[li];
+            if (dMid > 1e-6) {
+              sectionProps1D(net1d.lIsRect[li], net1d.lW[li], net1d.lH[li], net1d.lCells[li], dMid, spU);
+              adjMid += 0.5 * spU[3] * net1d.lLen[li];
+            }
+          }
+          for (let k = i0; k < i1; k++) {
+            const li = net1d.inLinks[k];
+            const dMid = hMid - net1d.lDsInv[li];
+            if (dMid > 1e-6) {
+              sectionProps1D(net1d.lIsRect[li], net1d.lW[li], net1d.lH[li], net1d.lCells[li], dMid, spD);
+              adjMid += 0.5 * spD[3] * net1d.lLen[li];
+            }
+          }
+          const hNew = Math.max(net1d.inv[ni], hOld + (netQ * dt1) / Math.max(0.25, net1d.chamberArea[ni] + adjMid));
+          head1[ni] = hNew;
+          if (hNew > peakHead1[ni]) peakHead1[ni] = hNew;
+        }
+        if (qOutStep > peakQOut1D) peakQOut1D = qOutStep;
+      }
+      }
+    }
+
     // Record animation frame every 5 min
     if (tS >= nextFrameT - 1e-6) {
       const fU8 = new Uint8Array(nCells);
@@ -1433,8 +2396,103 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
     if (riskFrame[idx] > peakPtRisk) peakPtRisk = riskFrame[idx];
   }
 
-  const totalInM3 = storageStartM3 + volRainInM3 + volUpInM3 + volCoastalInM3;
-  const totalOutStorM3 = storageEndM3 + volBoundOutM3;
+  // Combined 1D + 2D mass balance & Pro 1D-2D GeoJSON outputs
+  let storageEnd1DM3 = 0.0;
+  let pipe1dSummary = null;
+  let surchargedGeoJSON = null;
+  let pipes1dGeoJSON = null;
+
+  if (pipe1dEmpty) {
+    pipe1dSummary = { empty: true, nNodes: 0, nConduits: 0, nBoxCulverts: 0 };
+  } else if (net1d) {
+    const nN = net1d.nNodes;
+    const nL = net1d.nConduits;
+    let totalVol12 = 0.0;
+    let totalVol21 = 0.0;
+    const surFeats = [];
+
+    for (let ni = 0; ni < nN; ni++) {
+      if (net1d.outfallType[ni] === 0) {
+        storageEnd1DM3 += net1d.chamberArea[ni] * Math.max(0.0, head1[ni] - net1d.inv[ni]);
+      }
+      totalVol12 += vol12[ni];
+      totalVol21 += vol21[ni];
+      if (vol12[ni] >= 5.0) {
+        surFeats.push({
+          type: "Feature",
+          properties: {
+            id: `N${ni + 1}`,
+            gl: Number(net1d.nodeGL[ni].toFixed(2)),
+            inv: Number(net1d.inv[ni].toFixed(2)),
+            peakHead: Number(peakHead1[ni].toFixed(2)),
+            floodDepth: Number(Math.max(0.0, peakHead1[ni] - net1d.nodeGL[ni]).toFixed(2)),
+            vol12: Math.round(vol12[ni]),
+            vol21: Math.round(vol21[ni]),
+            ilSrc: net1d.ilSrc[ni]
+          },
+          geometry: { type: "Point", coordinates: [net1d.nodeLon[ni], net1d.nodeLat[ni]] }
+        });
+      }
+    }
+    surFeats.sort((a, b) => b.properties.vol12 - a.properties.vol12);
+
+    const pipeFeats = [];
+    for (let li = 0; li < nL; li++) {
+      const u = net1d.lUs[li], d = net1d.lDs[li];
+      const du = Math.max(0.0, head1[u] - net1d.lUsInv[li]);
+      const dd = Math.max(0.0, head1[d] - net1d.lDsInv[li]);
+      sectionProps1D(net1d.lIsRect[li], net1d.lW[li], net1d.lH[li], net1d.lCells[li], du, spU);
+      sectionProps1D(net1d.lIsRect[li], net1d.lW[li], net1d.lH[li], net1d.lCells[li], dd, spD);
+      storageEnd1DM3 += 0.5 * (spU[0] + spD[0]) * net1d.lLen[li];
+
+      const lk = net1d.linksMeta[li];
+      const sr = Number(maxSurRatio1[li].toFixed(2));
+      pipeFeats.push({
+        type: "Feature",
+        properties: {
+          fid: lk.fid || "",
+          kind: lk.kind,
+          w: Math.round(lk.wM * 1000),
+          h: Math.round(lk.hM * 1000),
+          c: lk.cells,
+          peakQ: Number(peakQ1[li].toFixed(2)),
+          peakV: Number(peakV1[li].toFixed(2)),
+          surRatio: sr,
+          surcharged: sr >= 1.0 ? 1 : 0
+        },
+        geometry: { type: "LineString", coordinates: lk.coords }
+      });
+    }
+
+    const ilKnownPct = Math.round((net1d.nKnownIl / nN) * 100);
+    const ilInterpPct = Math.round((net1d.nInterpIl / nN) * 100);
+    const ilEstPct = Math.max(0, 100 - ilKnownPct - ilInterpPct);
+
+    pipe1dSummary = {
+      empty: false,
+      nNodes: nN,
+      nConduits: nL,
+      nBoxCulverts: net1d.nBoxCulverts,
+      nOutfalls: net1d.nOutfalls,
+      nCoastalOutfalls: net1d.nCoastalOutfalls,
+      nSurchargedNodes: surFeats.length,
+      vol1dTo2dM3: Math.round(totalVol12),
+      vol2dTo1dM3: Math.round(totalVol21),
+      runoff1dM3: Math.round(vRunoff1D),
+      outfall1dOutM3: Math.round(vOut1D),
+      peakOutfallQM3s: Number(peakQOut1D.toFixed(1)),
+      maxPipeVelMs: Number(maxPipeV1D.toFixed(2)),
+      ilKnownPct,
+      ilInterpPct,
+      ilEstPct,
+      pipedUrbanPct: net1d.pipedUrbanPct
+    };
+    surchargedGeoJSON = { type: "FeatureCollection", features: surFeats };
+    pipes1dGeoJSON = { type: "FeatureCollection", features: pipeFeats };
+  }
+
+  const totalInM3 = storageStartM3 + storageStart1DM3 + volRainInM3 + vRunoff1D + volUpInM3 + volCoastalInM3;
+  const totalOutStorM3 = storageEndM3 + storageEnd1DM3 + volBoundOutM3 + vOut1D;
   const errorM3 = totalInM3 - totalOutStorM3;
   const errorPct = totalInM3 > 1e-6 ? (Math.abs(errorM3) / totalInM3) * 100.0 : 0.0;
 
@@ -1476,14 +2534,17 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
     peakFrame,
     riskFrame,
     frames,
+    pipe1dSummary,
+    surchargedGeoJSON,
+    pipes1dGeoJSON,
     massBalance: {
-      storageStartM3,
-      rainInM3: volRainInM3,
+      storageStartM3: storageStartM3 + storageStart1DM3,
+      rainInM3: volRainInM3 + vRunoff1D,
       infiltratedM3: volInfiltratedM3,
       upstreamInM3: volUpInM3,
       coastalInM3: volCoastalInM3,
-      storageEndM3,
-      outflowM3: volBoundOutM3,
+      storageEndM3: storageEndM3 + storageEnd1DM3,
+      outflowM3: volBoundOutM3 + vOut1D,
       errorM3,
       errorPct
     }

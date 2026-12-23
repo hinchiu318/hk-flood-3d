@@ -9,7 +9,7 @@ const pending = new Map();
 
 function ensureWorker() {
   if (!worker) {
-    worker = new Worker(new URL("./mini_icm_worker.js?v=27", import.meta.url));
+    worker = new Worker(new URL("./mini_icm_worker.js?v=33", import.meta.url));
     worker.onmessage = (ev) => {
       const msg = ev.data;
       const entry = pending.get(msg?.requestId);
@@ -205,7 +205,90 @@ export function extractBuildingMaskFromMap(map, simBounds, targetNx, targetNy) {
 }
 
 /**
- * Execute full Trace -> Bounded DEM Extract -> Building Mask -> 2D Shallow-Water Simulation pipeline.
+ * Extract official CSDI stormwater pipes & box culverts inside a simulation domain bbox.
+ * Prioritizes box culverts and trunk pipes (>=450mm), falling back to >=300mm / unknown sizes
+ * in sparse areas. Caps at maxPipes for snappy browser Web Worker runtime.
+ */
+export function extractLocalCsdiPipes(rawStormwater, simBounds, maxPipes = 420) {
+  if (!rawStormwater || !Array.isArray(rawStormwater.lines)) return [];
+  const lines = rawStormwater.lines;
+  const lineAttrs = Array.isArray(rawStormwater.line_attrs) ? rawStormwater.line_attrs : null;
+  const hasAttrs = Boolean(lineAttrs && lineAttrs.length === lines.length);
+
+  const margin = 0.0004;
+  const west = simBounds.west - margin;
+  const south = simBounds.south - margin;
+  const east = simBounds.east + margin;
+  const north = simBounds.north + margin;
+
+  const collect = (minWidthMm, allowZeroWidth) => {
+    const out = [];
+    for (let idx = 0; idx < lines.length; idx++) {
+      const flat = lines[idx];
+      if (!flat || flat.length < 5) continue;
+      const kind = Number(flat[0]) || 0;
+      const a = hasAttrs ? lineAttrs[idx] : null;
+      const wMm = a ? Number(a[0]) || 0 : 0;
+      const hMm = a ? Number(a[1]) || 0 : 0;
+      const cells = a ? Math.max(1, Math.min(8, Number(a[2]) || 1)) : 1;
+
+      if (kind !== 2) {
+        if (wMm > 0 && wMm < minWidthMm) continue;
+        if (wMm <= 0 && !allowZeroWidth) continue;
+      }
+
+      // Fast bbox check against vertices
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let i = 1; i + 1 < flat.length; i += 2) {
+        const x = flat[i];
+        const y = flat[i + 1];
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      if (maxX < west || minX > east || maxY < south || minY > north) continue;
+
+      const nPts = (flat.length - 1) >> 1;
+      if (nPts < 2) continue;
+      const coords = [];
+      if (nPts <= 7) {
+        for (let p = 0; p < nPts; p++) coords.push([flat[1 + p * 2], flat[2 + p * 2]]);
+      } else {
+        // Keep exact start/end plus 5 evenly spaced interior vertices for crisp GeoJSON rendering
+        coords.push([flat[1], flat[2]]);
+        for (let k = 1; k <= 5; k++) {
+          const p = Math.round((k * (nPts - 1)) / 6);
+          coords.push([flat[1 + p * 2], flat[2 + p * 2]]);
+        }
+        coords.push([flat[1 + (nPts - 1) * 2], flat[2 + (nPts - 1) * 2]]);
+      }
+
+      const usIl = a && a[3] !== null && a[3] !== undefined && Number.isFinite(Number(a[3])) ? Number(a[3]) : null;
+      const dsIl = a && a[4] !== null && a[4] !== undefined && Number.isFinite(Number(a[4])) ? Number(a[4]) : null;
+      const lenM = a ? Number(a[5]) || 0 : 0;
+      const fid = a && a[7] ? String(a[7]) : "";
+      const score = (kind === 2 ? 1e6 : 0) + Math.max(wMm, hMm, 300) * cells;
+
+      out.push({ kind, wMm, hMm, cells, usIl, dsIl, lenM, fid, coords, score });
+    }
+    return out;
+  };
+
+  let candidates = collect(450, false);
+  if (candidates.length < 20) candidates = collect(300, false);
+  if (candidates.length < 10) candidates = collect(225, true);
+
+  if (candidates.length > maxPipes) {
+    candidates.sort((a, b) => b.score - a.score);
+    candidates.length = maxPipes;
+  }
+
+  return candidates.map(({ score: _score, ...rest }) => rest);
+}
+
+/**
+ * Execute full Trace -> Bounded DEM Extract -> Building Mask -> [CSDI 1D Pipes] -> 2D/1D-2D Simulation pipeline.
  */
 export async function runMiniIcmSimulation({
   lidar,
@@ -217,6 +300,8 @@ export async function runMiniIcmSimulation({
   drainMmHr,
   tideMpd,
   useBuildings = true,
+  rawStormwater = null,
+  ensureStormwaterRaw = null,
   onProgress
 }) {
   await lidar.ensureLod1();
@@ -243,7 +328,17 @@ export async function runMiniIcmSimulation({
     throw new Error("OCEAN_CELL");
   }
 
-  onProgress?.(12, "dem");
+  let csdiPipes = null;
+  if (mode === "pro1d2d") {
+    onProgress?.(9, "pipes");
+    const raw = rawStormwater || (ensureStormwaterRaw ? await ensureStormwaterRaw() : null);
+    if (!raw || !Array.isArray(raw.lines)) {
+      throw new Error("CSDI stormwater pipe dataset failed to load");
+    }
+    csdiPipes = extractLocalCsdiPipes(raw, traced.localBox, 300);
+  }
+
+  onProgress?.(14, "dem");
   let simBounds, targetNx, targetNy, allowLod2;
   if (mode === "catchment") {
     simBounds = traced.fullBbox;
@@ -259,6 +354,18 @@ export async function runMiniIcmSimulation({
       targetNy = Math.max(16, Math.floor(targetNy * 0.95));
     }
     allowLod2 = dxEst <= 20.0;
+  } else if (mode === "pro1d2d") {
+    simBounds = traced.localBox;
+    const lod2Keys = lidar.getVisibleLod2Keys(simBounds);
+    if (lod2Keys.length > 0) {
+      targetNx = 72;
+      targetNy = 72;
+      allowLod2 = true;
+    } else {
+      targetNx = 60;
+      targetNy = 60;
+      allowLod2 = false;
+    }
   } else {
     simBounds = traced.localBox;
     const lod2Keys = lidar.getVisibleLod2Keys(simBounds);
@@ -279,21 +386,24 @@ export async function runMiniIcmSimulation({
     grid.buildingMask = extractBuildingMaskFromMap(map, simBounds, targetNx, targetNy);
     transfers.push(grid.buildingMask.buffer);
   }
-  onProgress?.(18, "solve");
+  onProgress?.(20, "solve");
+
+  const simPayload = {
+    type: "simulate",
+    lat,
+    lng,
+    mode,
+    rainMmHr,
+    drainMmHr,
+    tideMpd,
+    grid
+  };
+  if (csdiPipes) simPayload.csdiPipes = csdiPipes;
 
   const simRes = await callWorker(
-    {
-      type: "simulate",
-      lat,
-      lng,
-      mode,
-      rainMmHr,
-      drainMmHr,
-      tideMpd,
-      grid
-    },
+    simPayload,
     transfers,
-    (pct) => onProgress?.(18 + Math.round(pct * 0.82), "solve")
+    (pct) => onProgress?.(20 + Math.round(pct * 0.8), "solve")
   );
 
   return {

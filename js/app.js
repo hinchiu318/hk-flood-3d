@@ -1,9 +1,10 @@
-import { I18N } from "./i18n.js?v=36";
+import { I18N } from "./i18n.js?v=37";
 import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=22";
 import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=32";
 import { searchHKAddress, searchLocalHKPlaces } from "./hk_search.js?v=22";
 import { initAnalytics, trackEvent } from "./analytics.js?v=22";
 import { downloadShareCard } from "./share_card.js?v=22";
+import { downloadPdfReport } from "./pdf_report.js?v=37";
 import {
   runMiniIcmSimulation,
   renderDepthFrameToDataUrl,
@@ -540,7 +541,7 @@ function buildFloodGeoJSON() {
       beaconColor,
       zoneHeight: isFloodedNow ? 36 : 16,
       beaconHeight: Math.round(
-        (isSelected ? 420 : isFloodedNow ? 310 : 220) + Math.min(140, rainMm * 2)
+        (isSelected ? 220 : isFloodedNow ? 190 : 140) + Math.min(80, rainMm * 1.5)
       ),
       isSelected: isSelected ? 1 : 0,
       rainMm,
@@ -1121,7 +1122,7 @@ async function setup3DScene() {
         paint: {
           "raster-opacity": getEffectivePluvialOpacity(activeRain),
           "raster-fade-duration": 0,
-          "raster-resampling": "nearest"
+          "raster-resampling": "linear"
         }
       },
       firstSymbolId
@@ -1151,7 +1152,7 @@ async function setup3DScene() {
         paint: {
           "raster-opacity": state.layers.lidarFlood && maxActive > 0.1 ? 0.86 : 0,
           "raster-fade-duration": 0,
-          "raster-resampling": "nearest"
+          "raster-resampling": "linear"
         }
       },
       firstSymbolId
@@ -1217,9 +1218,19 @@ async function setup3DScene() {
     source: "flood-beacons-src",
     paint: {
       "fill-extrusion-color": ["get", "beaconColor"],
-      "fill-extrusion-height": ["get", "beaconHeight"],
+      "fill-extrusion-height": [
+        "interpolate", ["linear"], ["zoom"],
+        10.8, ["get", "beaconHeight"],
+        13.0, ["*", ["get", "beaconHeight"], 0.32],
+        14.5, ["*", ["get", "beaconHeight"], 0.06]
+      ],
       "fill-extrusion-base": 0,
-      "fill-extrusion-opacity": 0.92
+      "fill-extrusion-opacity": [
+        "interpolate", ["linear"], ["zoom"],
+        10.8, 0.85,
+        13.5, 0.52,
+        14.8, 0.28
+      ]
     }
   });
 
@@ -4866,11 +4877,32 @@ function bindUI() {
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
   });
 
-  document.getElementById("printPdfBtn")?.addEventListener("click", () => {
+  document.getElementById("printPdfBtn")?.addEventListener("click", async () => {
     if (!state.activeReportContext) return;
-    populatePrintReport(state.activeReportContext);
-    trackEvent("print_pdf", state.activeReportContext.name);
-    window.print();
+    const btn = document.getElementById("printPdfBtn");
+    const lbl = document.getElementById("printPdfLabel");
+    if (btn?.disabled) return;
+    const t = I18N[state.lang];
+    if (btn) btn.disabled = true;
+    if (lbl) lbl.textContent = t.printPdfGenerating || "正在生成 PDF…";
+    try {
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 20)));
+      populatePrintReport(state.activeReportContext);
+      await downloadPdfReport(state.activeReportContext, t);
+      trackEvent("print_pdf", state.activeReportContext.name);
+      if (lbl) lbl.textContent = t.printPdfDone || "✓ 已下載 PDF";
+      setTimeout(() => {
+        if (lbl) lbl.textContent = I18N[state.lang].printPdfBtn;
+      }, 2600);
+    } catch (err) {
+      console.warn("PDF generation failed:", err);
+      if (lbl) lbl.textContent = t.printPdfError || "PDF Failed";
+      setTimeout(() => {
+        if (lbl) lbl.textContent = I18N[state.lang].printPdfBtn;
+      }, 2600);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   });
 
   document.getElementById("modeClimateBtn").addEventListener("click", () => {

@@ -212,9 +212,12 @@ html, body {
 }
 
 .brand-text p {
-  font-size: 11px;
+  font-size: 10.6px;
   color: var(--text-secondary);
   margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Live HKO Status Pill */
@@ -3221,4 +3224,270 @@ body.theme-light .mini-icm-pro-head {
 .mini-icm-pro-panel .mini-icm-kpi-val {
   font-size: 11px;
   white-space: nowrap;
+}
+
+/* UK EA Annual Probability (AEP) & 30-Yr Mortgage Horizon Pill */
+.rp-prob-note {
+  margin-top: 4px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(14, 165, 233, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 10.2px;
+  line-height: 1.4;
+  color: #bae6fd;
+}
+body.theme-light .rp-prob-note {
+  background: rgba(224, 242, 254, 0.85);
+  border-color: rgba(2, 132, 199, 0.28);
+  color: #0c4a6e;
+}
+
+/* Dutch Overstroomik.nl-Style HK Floor & Basement Consequence Card */
+.consequence-card {
+  border-left: 3px solid #38bdf8;
+}
+.consequence-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.consequence-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.consequence-tag.is-dry {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+.consequence-tag.is-warn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+.consequence-tag.is-high {
+  background: rgba(249, 115, 22, 0.2);
+  color: #fb923c;
+}
+.consequence-tag.is-severe {
+  background: rgba(244, 63, 94, 0.22);
+  color: #fb7185;
+}
+body.theme-light .consequence-tag.is-dry { color: #047857; }
+body.theme-light .consequence-tag.is-warn { color: #b45309; }
+body.theme-light .consequence-tag.is-high { color: #c2410c; }
+body.theme-light .consequence-tag.is-severe { color: #be123c; }
+.consequence-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.consequence-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 5px 7px;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, 0.36);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  font-size: 11px;
+  line-height: 1.42;
+}
+body.theme-light .consequence-row {
+  background: rgba(241, 245, 249, 0.9);
+  border-color: rgba(100, 116, 139, 0.2);
+}
+.consequence-row-lbl {
+  font-weight: 700;
+  color: var(--text-primary);
+  font-size: 10.6px;
+}
+.consequence-row-val {
+  color: var(--text-secondary);
+}
+
+/* Guide Modal: Historical Verification Table & International Practices Grid */
+.guide-table-wrap {
+  margin-top: 8px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.guide-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.2px;
+  line-height: 1.42;
+}
+.guide-table th,
+.guide-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.guide-table th {
+  background: rgba(15, 23, 42, 0.45);
+  color: var(--text-primary);
+  font-weight: 700;
+  white-space: nowrap;
+}
+body.theme-light .guide-table th {
+  background: rgba(226, 232, 240, 0.75);
+}
+.guide-table tr:last-child td {
+  border-bottom: none;
+}
+.guide-verdict {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.guide-verdict.match {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+.guide-verdict.partial {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+.guide-verdict.limit {
+  background: rgba(244, 63, 94, 0.18);
+  color: #fb7185;
+}
+body.theme-light .guide-verdict.match { color: #047857; }
+body.theme-light .guide-verdict.partial { color: #b45309; }
+body.theme-light .guide-verdict.limit { color: #be123c; }
+.intl-bench-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+@media (max-width: 680px) {
+  .intl-bench-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.intl-bench-item {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.34);
+  font-size: 11.4px;
+  line-height: 1.46;
+}
+body.theme-light .intl-bench-item {
+  background: rgba(248, 250, 252, 0.9);
+}
+.intl-bench-item strong {
+  display: block;
+  color: var(--accent-coastal);
+  margin-bottom: 3px;
+  font-size: 11.8px;
+}
+.intl-bench-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-primary);
+  font-size: 10.8px;
+}
+
+@media print {
+  .pr-consequence-list {
+    margin: 4px 0 0;
+    padding-left: 16px;
+    font-size: 11px;
+    color: #334155;
+  }
+  .pr-consequence-list li {
+    margin-bottom: 2px;
+  }
+}
+
+/* Dual-line AEP probability chips */
+.rp-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1.15;
+  padding: 5px 2px;
+  min-height: 36px;
+}
+.rp-chip .ssp-chip-sub {
+  font-size: 9px;
+  font-weight: 500;
+  opacity: 0.82;
+}
+
+/* Simplified & grouped Layers panel */
+.layer-group-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  margin: 6px 2px 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.layer-group-lbl:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+.layer-advanced {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+.layer-adv-summary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 10.8px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+  background: rgba(15, 23, 42, 0.25);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+body.theme-light .layer-adv-summary {
+  background: rgba(241, 245, 249, 0.85);
+  border-color: rgba(100, 116, 139, 0.2);
+}
+.layer-adv-summary::-webkit-details-marker {
+  display: none;
+}
+.layer-adv-summary::after {
+  content: "▾";
+  font-size: 11px;
+  opacity: 0.75;
+  transition: transform 0.16s ease;
+}
+.layer-advanced[open] .layer-adv-summary::after {
+  transform: rotate(180deg);
+}
+.layer-adv-summary:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+.layer-adv-body {
+  margin-top: 5px;
+  padding-left: 2px;
 }

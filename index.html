@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>香港水浸風險圖 | HK Flood Risk Map</title>
-  <meta name="description" content="全港 5 米官方 LiDAR 3D 水浸風險地圖：支援全港屋苑地址搜尋、現況・2050・2100 氣候變化海平面及重現期推算、渠務署三大官方易水浸地點及天文台實時警告、雨量與潮位。" />
+  <title>香港水浸風險圖（初步篩查）| HK Flood Risk Map (Preliminary Screening)</title>
+  <meta name="description" content="指示性初步篩查工具（非官方水浸預測或工程設計）：海岸層及 3D 地形採 5m 官方 LiDAR（靜態水位，未計海堤及越浪）；全港暴雨層採 35m 物理 2D 淺水波；支援現況・2050・2100 情景、渠務署三大易水浸地點及天文台實時數據。" />
   <meta name="theme-color" content="#060b14" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="香港水浸風險圖 | HK Flood Risk Map" />
-  <meta property="og:description" content="輸入任何香港屋苑或點擊地圖，即時查閱地政總署 5m LiDAR 高程、現況・2050・2100 氣候推算水深、渠務署 281 個官方易水浸地點及天文台實時警告。" />
+  <meta property="og:title" content="香港水浸風險圖（初步篩查）| HK Flood Risk Map (Preliminary Screening)" />
+  <meta property="og:description" content="僅供公眾教育及初步參考，並非專業工程意見。海岸層 5m LiDAR 靜態水位、全港暴雨層 35m 物理 2D、MiniICM 約 10–35m，整合渠務署 281 個地點及天文台實時警告。" />
   <meta property="og:image" content="./og-preview.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="香港水浸風險圖 | HK Flood Risk Map" />
-  <meta name="twitter:description" content="Official 5m HK LiDAR 3D Terrain · Present · 2050 · 2100 Climate Sea Level & Return Period Projections · All 3 DSD Flood-Prone Categories · Live HKO Data." />
+  <meta name="twitter:title" content="香港水浸風險圖（初步篩查）| HK Flood Risk Map (Preliminary Screening)" />
+  <meta name="twitter:description" content="Indicative preliminary screening only (not official forecast or engineering design). 5m LiDAR static coastal surge · 35m territory-wide 2D rain · ~10–35m MiniICM · DSD & live HKO data." />
   <meta name="twitter:image" content="./og-preview.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%230ea5e9'/%3E%3Cstop offset='1' stop-color='%232563eb'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M32 12l14 16h-9v6H27v-6h-9L32 12z' fill='%23fff'/%3E%3Cpath d='M10 42c5-3 10-3 15 0s10 3 15 0 10-3 14 0M10 51c5-3 10-3 15 0s10 3 15 0 10-3 14 0' stroke='%23fff' stroke-width='4' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
@@ -23,7 +23,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" /></noscript>
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=33" />
+  <link rel="stylesheet" href="./css/styles.css?v=35" />
 </head>
 <body class="theme-dark">
   <!-- Zero-Delay Startup Loading Screen -->
@@ -40,7 +40,7 @@
         </div>
       </div>
       <div class="boot-title">香港水浸風險圖</div>
-      <div class="boot-sub">HK Flood Risk Map</div>
+      <div class="boot-sub">HK Flood Risk Map · 指示性初步篩查</div>
       <div class="boot-bar">
         <div id="bootBarFill" class="boot-bar-fill" style="width:18%;"></div>
       </div>
@@ -63,7 +63,7 @@
       </div>
       <div class="brand-text">
         <h1 id="appTitle">香港水浸風險圖</h1>
-        <p id="appSubtitle">風暴及暴雨防災公眾資訊</p>
+        <p id="appSubtitle">指示性初步篩查・非官方預測</p>
       </div>
     </div>
 
@@ -141,8 +141,9 @@
         </div>
         <div id="climatePresentNote" class="climate-note hidden"></div>
 
-        <div class="ctrl-sublabel" id="climateRpLabel">極端海平面重現期 (Return Period)</div>
+        <div class="ctrl-sublabel" id="climateRpLabel">極端天氣每年發生機率 (AEP) [重現期 (Return Period)]</div>
         <div id="climateRpGrid" class="chip-grid-4"></div>
+        <div id="climateRpProbNote" class="rp-prob-note"></div>
 
         <div id="climateStationNote" class="station-grid-note"></div>
         <div id="climateStationGrid" class="station-grid"></div>
@@ -176,85 +177,94 @@
     <!-- 3D Layers Control -->
     <section class="panel">
       <div class="panel-header">
-        <span id="layerTitle" class="panel-title">3D LiDAR 圖層控制</span>
+        <span id="layerTitle" class="panel-title">圖層顯示</span>
       </div>
       <div class="layer-list">
+        <div id="lblLayerGroupSim" class="layer-group-lbl">水浸模擬（核心）</div>
         <label class="layer-toggle">
           <span class="layer-toggle-left">
             <span class="dot-tag dot-lidar"></span>
-            <span id="lblLayerLidarFlood">LiDAR 海岸風暴潮模擬層</span>
+            <span id="lblLayerLidarFlood">海岸風暴潮（5m 靜態）</span>
           </span>
           <input id="chkLidarFlood" type="checkbox" checked />
         </label>
         <label class="layer-toggle">
           <span class="layer-toggle-left">
             <span class="dot-tag dot-pluvial"></span>
-            <span id="lblLayerPluvial">LiDAR 2D 極端暴雨模擬層</span>
+            <span id="lblLayerPluvial">極端暴雨積水（35m 2D）</span>
           </span>
           <input id="chkPluvial" type="checkbox" checked />
+        </label>
+
+        <div id="lblLayerGroupData" class="layer-group-lbl">官方紀錄與實時數據（DSD / HKO）</div>
+        <label class="layer-toggle">
+          <span class="layer-toggle-left">
+            <span class="dot-tag dot-historical"></span>
+            <span id="lblLayerHistorical">歷史水浸實錄 (2017–2023)</span>
+          </span>
+          <input id="chkHistorical" type="checkbox" checked />
         </label>
         <label class="layer-toggle">
           <span class="layer-toggle-left">
             <span class="dot-tag dot-coastal"></span>
-            <span id="lblLayerCoastal">渠務署・沿岸低窪／當風區 (26)</span>
+            <span id="lblLayerCoastal">沿岸低窪／當風區 (26)</span>
           </span>
           <input id="chkCoastal" type="checkbox" checked />
         </label>
         <label class="layer-toggle">
           <span class="layer-toggle-left">
             <span class="dot-tag dot-works"></span>
-            <span id="lblLayerWorks">渠務署・進行中排水工程地點 (16)</span>
+            <span id="lblLayerWorks">進行中排水工程 (16)</span>
           </span>
           <input id="chkWorks" type="checkbox" checked />
         </label>
         <label class="layer-toggle">
           <span class="layer-toggle-left">
             <span class="dot-tag dot-blockage"></span>
-            <span id="lblLayerBlockage">渠務署・容易淤塞地點 (239)</span>
+            <span id="lblLayerBlockage">容易淤塞地點 (239)</span>
           </span>
           <input id="chkBlockage" type="checkbox" checked />
         </label>
         <label class="layer-toggle">
           <span class="layer-toggle-left">
             <span class="dot-tag dot-urban"></span>
-            <span id="lblLayerUrban">歷史暴雨內澇參考熱點 (12)</span>
+            <span id="lblLayerUrban">暴雨參考熱點 (12)</span>
           </span>
           <input id="chkUrban" type="checkbox" checked />
         </label>
         <label class="layer-toggle">
           <span class="layer-toggle-left">
-            <span class="dot-tag dot-historical"></span>
-            <span id="lblLayerHistorical">歷史重大水浸實錄 (2017–2023)</span>
-          </span>
-          <input id="chkHistorical" type="checkbox" checked />
-        </label>
-        <label class="layer-toggle">
-          <span class="layer-toggle-left">
             <span class="dot-tag dot-rain"></span>
-            <span id="lblLayerRainfall">實時分區雨量柱 (18區)</span>
+            <span id="lblLayerRainfall">天文台實時雨量 (18區)</span>
           </span>
           <input id="chkRainfall" type="checkbox" checked />
         </label>
-        <label class="layer-toggle">
-          <span class="layer-toggle-left">
-            <span id="lblLayerTerrain">香港 5m LiDAR 3D 立體地形</span>
-          </span>
-          <input id="chkTerrain" type="checkbox" checked />
-        </label>
-        <label class="layer-toggle">
-          <span class="layer-toggle-left">
-            <span id="lblLayerBuildings">3D 建築物模型</span>
-          </span>
-          <input id="chkBuildings" type="checkbox" checked />
-        </label>
-        <label class="layer-toggle">
-          <span class="layer-toggle-left">
-            <span class="dot-tag dot-pipe"></span>
-            <span id="lblLayerStormPipes">渠務署・雨水渠管、箱形暗渠及沙井（參考）</span>
-          </span>
-          <input id="chkStormPipes" type="checkbox" />
-        </label>
-        <div id="stormPipeStatus" class="layer-status hidden" role="status" aria-live="polite"></div>
+
+        <details class="layer-advanced">
+          <summary id="lblLayerGroupAdv" class="layer-adv-summary">進階底圖與雨水渠管 (3)</summary>
+          <div class="layer-list layer-adv-body">
+            <label class="layer-toggle">
+              <span class="layer-toggle-left">
+                <span class="dot-tag dot-pipe"></span>
+                <span id="lblLayerStormPipes">雨水渠管與沙井（CSDI 參考）</span>
+              </span>
+              <input id="chkStormPipes" type="checkbox" />
+            </label>
+            <div id="stormPipeStatus" class="layer-status hidden" role="status" aria-live="polite"></div>
+            <label class="layer-toggle">
+              <span class="layer-toggle-left">
+                <span id="lblLayerTerrain">3D 立體地形（5m LiDAR）</span>
+              </span>
+              <input id="chkTerrain" type="checkbox" checked />
+            </label>
+            <label class="layer-toggle">
+              <span class="layer-toggle-left">
+                <span id="lblLayerBuildings">3D 建築物</span>
+              </span>
+              <input id="chkBuildings" type="checkbox" checked />
+            </label>
+          </div>
+        </details>
       </div>
     </section>
   </aside>
@@ -292,12 +302,12 @@
 
   <!-- Bottom-Left Floating Flood Depth & Pluvial Color Legend -->
   <div id="depthLegend" class="depth-legend" aria-label="Flood Depth Color Legend">
-    <span id="depthLegendTitle" class="depth-legend-title">預計水深</span>
+    <span id="depthLegendTitle" class="depth-legend-title">海岸水深</span>
     <span class="depth-chip"><span class="depth-swatch sw-1"></span><span id="depthBand0">0.15–0.6m 腳踝</span></span>
     <span class="depth-chip"><span class="depth-swatch sw-2"></span><span id="depthBand1">0.6–1.5m 齊腰</span></span>
     <span class="depth-chip"><span class="depth-swatch sw-3"></span><span id="depthBand2">1.5–2.5m 過頭</span></span>
     <span class="depth-chip"><span class="depth-swatch sw-4"></span><span id="depthBand3">&gt;2.5m 極端</span></span>
-    <span id="depthRainLegendChip" class="depth-chip depth-rain-sep"><span class="depth-swatch sw-rain"></span><span id="depthRainChipText">暴雨內澇</span></span>
+    <span id="depthRainLegendChip" class="depth-chip depth-rain-sep" title="暴雨層（獨立於海岸四色分級）：0.15–0.30m 琥珀、0.30–0.60m 橙、0.60–1.20m 紅橙、≥1.20m 一律洋紅（不再加深）；點擊水深上限約 5.10m。"><span class="depth-swatch sw-rain"></span><span id="depthRainChipText">暴雨（≥1.2m洋紅）</span></span>
     <button id="depthVisualBtn" class="depth-visual-btn" type="button" aria-expanded="false">圖解</button>
   </div>
 
@@ -354,6 +364,6 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script type="module" src="./js/app.js?v=33"></script>
+  <script type="module" src="./js/app.js?v=36"></script>
 </body>
 </html>

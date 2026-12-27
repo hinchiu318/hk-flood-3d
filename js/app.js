@@ -1,4 +1,4 @@
-import { I18N } from "./i18n.js?v=33";
+import { I18N } from "./i18n.js?v=36";
 import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=22";
 import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=32";
 import { searchHKAddress, searchLocalHKPlaces } from "./hk_search.js?v=22";
@@ -2891,6 +2891,48 @@ function buildRainImpactCardHtml(lat, lng, coastalSample) {
     </div>`;
 }
 
+function getFloorConsequenceInfo(coastalSample, pluvSample) {
+  if (!coastalSample || coastalSample.isOcean) return null;
+  const cDepth = coastalSample.isFlooded ? Number(coastalSample.depthM || 0) : 0;
+  const pDepth = pluvSample && pluvSample.depthM >= 0.15 ? Number(pluvSample.depthM || 0) : 0;
+  const maxD = Math.max(cDepth, pDepth);
+  const tierIdx =
+    maxD >= 1.5 ? 4 : maxD >= 0.6 ? 3 : maxD >= 0.3 ? 2 : maxD >= 0.15 ? 1 : 0;
+  const t = I18N[state.lang];
+  const info = t.floorImpactLevels?.[tierIdx];
+  if (!info) return null;
+  return { ...info, maxD, tierIdx };
+}
+
+function buildFloorConsequenceHtml(coastalSample, pluvSample) {
+  const fc = getFloorConsequenceInfo(coastalSample, pluvSample);
+  if (!fc) return "";
+  const t = I18N[state.lang];
+  const lbl = t.floorImpactLabels || { upper: "Upper", street: "Street", basement: "Basement" };
+  return `
+    <div class="info-card consequence-card">
+      <div class="consequence-head">
+        <div class="info-label" style="margin-bottom:0;">${escapeHtml(t.floorImpactTitle)}</div>
+        <span class="consequence-tag ${escapeHtml(fc.cls)}">${escapeHtml(fc.badge)}</span>
+      </div>
+      <div class="consequence-rows">
+        <div class="consequence-row">
+          <span class="consequence-row-lbl">${escapeHtml(lbl.upper)}</span>
+          <span class="consequence-row-val">${escapeHtml(fc.upper)}</span>
+        </div>
+        <div class="consequence-row">
+          <span class="consequence-row-lbl">${escapeHtml(lbl.street)}</span>
+          <span class="consequence-row-val">${escapeHtml(fc.street)}</span>
+        </div>
+        <div class="consequence-row">
+          <span class="consequence-row-lbl">${escapeHtml(lbl.basement)}</span>
+          <span class="consequence-row-val">${escapeHtml(fc.basement)}</span>
+        </div>
+      </div>
+      <div class="assumption-footnote" style="margin-top:6px;">${escapeHtml(t.floorImpactCaveat)}</div>
+    </div>`;
+}
+
 function buildClimateTimelineHtml(lat, lng) {
   const cd = state.climateData;
   if (!cd) return "";
@@ -3060,6 +3102,11 @@ function buildReportContext({ name, district, lat, lng, sample, rainMm, pluv, ne
     lng,
     coordsText: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
     scenarioText: getScenarioSummaryText(),
+    probText:
+      state.surgeMode === "climate" && typeof t.rpProbShort === "function"
+        ? t.rpProbShort(state.climate.returnPeriod)
+        : "",
+    floorConsequence: getFloorConsequenceInfo(sample, pluv),
     elevText,
     gaugeCode,
     localTideText,
@@ -3113,6 +3160,7 @@ function populatePrintReport(ctx) {
       <div class="pr-meta">
         <div>${escapeHtml(t.printGeneratedAt)}: ${escapeHtml(today)}</div>
         <div>${escapeHtml(t.printScenarioLabel)}: ${escapeHtml(ctx.scenarioText)}</div>
+        ${ctx.probText ? `<div>${escapeHtml(ctx.probText)}</div>` : ""}
       </div>
     </div>
 
@@ -3139,6 +3187,19 @@ function populatePrintReport(ctx) {
       <div style="font-size:13.5px;font-weight:700;margin-bottom:3px;">${escapeHtml(ctx.riskBadgeText)}</div>
       <div style="font-size:11.5px;color:#334155;">${escapeHtml(ctx.riskDesc)}</div>
     </div>
+
+    ${
+      ctx.floorConsequence
+        ? `<div class="pr-box">
+            <h3>${escapeHtml(t.floorImpactTitle)} — ${escapeHtml(ctx.floorConsequence.badge)}</h3>
+            <ul class="pr-consequence-list">
+              <li><strong>${escapeHtml(t.floorImpactLabels.upper)}:</strong> ${escapeHtml(ctx.floorConsequence.upper)}</li>
+              <li><strong>${escapeHtml(t.floorImpactLabels.street)}:</strong> ${escapeHtml(ctx.floorConsequence.street)}</li>
+              <li><strong>${escapeHtml(t.floorImpactLabels.basement)}:</strong> ${escapeHtml(ctx.floorConsequence.basement)}</li>
+            </ul>
+          </div>`
+        : ""
+    }
 
     ${
       ctx.historicalEvent
@@ -3238,7 +3299,11 @@ function renderCustomInspector(pin) {
     surgeMetaText = t.inspectorGaugeMeta(
       getGaugeDisplayName(sample.gaugeKey),
       sample.waterLevelMpd,
-      getScenarioSummaryText()
+      `${getScenarioSummaryText()}${
+        state.surgeMode === "climate" && state.climate.returnPeriod !== "highTide" && typeof t.rp30Short === "function"
+          ? ` · ${t.rp30Short(state.climate.returnPeriod)}`
+          : ""
+      }`
     );
   }
 
@@ -3298,6 +3363,8 @@ function renderCustomInspector(pin) {
     </div>
 
     ${buildRainImpactCardHtml(pin.lat, pin.lng, sample)}
+
+    ${buildFloorConsequenceHtml(sample, pluvSample)}
 
     ${buildMiniIcmCardHtml(pin.lat, pin.lng, Boolean(sample?.isOcean), sample)}
 
@@ -3465,7 +3532,11 @@ function renderInspector(loc) {
     surgeMetaText = t.inspectorGaugeMeta(
       getGaugeDisplayName(sample.gaugeKey),
       sample.waterLevelMpd,
-      getScenarioSummaryText()
+      `${getScenarioSummaryText()}${
+        state.surgeMode === "climate" && state.climate.returnPeriod !== "highTide" && typeof t.rp30Short === "function"
+          ? ` · ${t.rp30Short(state.climate.returnPeriod)}`
+          : ""
+      }`
     );
   }
 
@@ -3576,6 +3647,8 @@ function renderInspector(loc) {
     </div>
 
     ${buildRainImpactCardHtml(loc.lat, loc.lng, sample)}
+
+    ${buildFloorConsequenceHtml(sample, pluvSample)}
 
     ${buildMiniIcmCardHtml(loc.lat, loc.lng, Boolean(sample?.isOcean), sample)}
 
@@ -3712,6 +3785,9 @@ function applyTranslations() {
   setText("customLevelLabel", t.customLevelLabel);
   setText("quickFlyTitle", t.quickFlyTitle);
   setText("layerTitle", t.layerTitle);
+  setText("lblLayerGroupSim", t.layerGroupSim);
+  setText("lblLayerGroupData", t.layerGroupData);
+  setText("lblLayerGroupAdv", t.layerGroupAdv);
   setText("lblLayerLidarFlood", t.layerLidarFlood);
   setText("lblLayerPluvial", t.layerPluvial);
   setText("lblLayerCoastal", t.layerCoastal);
@@ -3846,8 +3922,9 @@ function renderSurgeControls() {
           const isSevere = rp === "100" || rp === "200";
           const cls = active ? (isSevere ? "active rp-severe" : "active") : "";
           const lbl = t.rpLabels[rp] || rp;
+          const sub = t.rpSubLabels?.[rp] || "";
           const title = t.rpFullLabels[rp] || rp;
-          return `<button type="button" class="clim-chip ${cls}" data-rp="${rp}" title="${escapeHtml(title)}">${escapeHtml(lbl)}</button>`;
+          return `<button type="button" class="clim-chip rp-chip ${cls}" data-rp="${rp}" title="${escapeHtml(title)}"><span>${escapeHtml(lbl)}</span>${sub ? `<span class="ssp-chip-sub">${escapeHtml(sub)}</span>` : ""}</button>`;
         })
         .join("");
       rpGrid.querySelectorAll("button").forEach((btn) => {
@@ -3856,6 +3933,10 @@ function renderSurgeControls() {
           applyClimateChange();
         });
       });
+    }
+    const rpProbEl = document.getElementById("climateRpProbNote");
+    if (rpProbEl && typeof t.rpProbLine === "function") {
+      rpProbEl.textContent = t.rpProbLine(state.climate.returnPeriod);
     }
 
     // 4-Station Regional Water Level Cards (with Today's HKO Astronomical Tide!)
@@ -4149,6 +4230,54 @@ function renderGuideModal() {
         ${t.modalAssumptions.map((a) => `<li>${escapeHtml(a)}</li>`).join("")}
       </ul>
     </div>
+
+    ${
+      t.modalValidationRows?.length
+        ? `<div class="modal-section">
+            <h3>${escapeHtml(t.modalValidationTitle)}</h3>
+            <p style="font-size:12px;line-height:1.5;color:var(--text-secondary);margin-top:4px;">${escapeHtml(t.modalValidationIntro)}</p>
+            <div class="guide-table-wrap">
+              <table class="guide-table">
+                <thead>
+                  <tr>${t.modalValidationCols.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr>
+                </thead>
+                <tbody>
+                  ${t.modalValidationRows
+                    .map(
+                      (r) => `<tr>
+                        <td><strong>${escapeHtml(r.event)}</strong></td>
+                        <td>${escapeHtml(r.obs)}</td>
+                        <td>${escapeHtml(r.model)}</td>
+                        <td><span class="guide-verdict ${escapeHtml(r.cls)}">${escapeHtml(r.verdict)}</span><div style="margin-top:3px;font-size:10.6px;color:var(--text-secondary);">${escapeHtml(r.note)}</div></td>
+                      </tr>`
+                    )
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>`
+        : ""
+    }
+
+    ${
+      t.modalIntlItems?.length
+        ? `<div class="modal-section">
+            <h3>${escapeHtml(t.modalIntlTitle)}</h3>
+            <p style="font-size:12px;line-height:1.5;color:var(--text-secondary);margin-top:4px;">${escapeHtml(t.modalIntlIntro)}</p>
+            <div class="intl-bench-grid">
+              ${t.modalIntlItems
+                .map(
+                  (it) => `<div class="intl-bench-item">
+                    <strong>${escapeHtml(it.title)}</strong>
+                    <span>${escapeHtml(it.desc)}</span>
+                    <span class="intl-bench-note">${escapeHtml(it.note)}</span>
+                  </div>`
+                )
+                .join("")}
+            </div>
+          </div>`
+        : ""
+    }
 
     <div class="modal-section">
       <h3>${escapeHtml(t.hotlinesTitle)}</h3>

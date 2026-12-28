@@ -1026,6 +1026,17 @@ body.theme-light .rain-tailwater-line {
   background: rgba(244, 63, 94, 0.16);
 }
 
+body.theme-light .donate-btn {
+  color: #be123c;
+  border-color: rgba(225, 29, 72, 0.42);
+  background: rgba(225, 29, 72, 0.09);
+}
+
+body.theme-light .donate-btn:hover {
+  border-color: rgba(225, 29, 72, 0.8);
+  background: rgba(225, 29, 72, 0.16);
+}
+
 .donate-btn.hidden {
   display: none;
 }
@@ -1895,7 +1906,9 @@ body.inspector-open .depth-legend-title {
     color: #fff;
   }
   .maplibregl-ctrl-bottom-right {
-    bottom: 112px;
+    bottom: 132px;
+    right: 4px;
+    max-width: calc(100vw - 12px);
   }
   body.inspector-open .depth-legend,
   body.inspector-open .mobile-dock {
@@ -1935,6 +1948,17 @@ body.inspector-open .depth-legend-title {
 .inquiry-btn:hover {
   border-color: rgba(56, 189, 248, 0.85);
   background: rgba(14, 165, 233, 0.2);
+}
+
+body.theme-light .inquiry-btn {
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.45);
+  background: rgba(2, 132, 199, 0.1);
+}
+
+body.theme-light .inquiry-btn:hover {
+  border-color: rgba(2, 132, 199, 0.85);
+  background: rgba(2, 132, 199, 0.18);
 }
 
 .ssp-chip {
@@ -3490,4 +3514,63 @@ body.theme-light .layer-adv-summary {
 .layer-adv-body {
   margin-top: 5px;
   padding-left: 2px;
+}
+
+@media (max-width: 400px) {
+  .top-bar {
+    left: 6px;
+    right: 6px;
+    gap: 4px;
+  }
+  .brand-pill {
+    padding: 5px 7px;
+    gap: 5px;
+    border-radius: 10px;
+  }
+  .brand-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+  }
+  .brand-icon svg {
+    width: 14px;
+    height: 14px;
+  }
+  .brand-text h1 {
+    font-size: 12px;
+  }
+  .top-actions {
+    gap: 3px;
+    flex-shrink: 0;
+  }
+  .top-actions .btn,
+  .inquiry-btn,
+  .donate-btn {
+    padding: 5px 6px;
+    font-size: 10.5px;
+    border-radius: 8px;
+  }
+  .depth-legend {
+    left: 6px;
+    right: 6px;
+    bottom: 62px;
+    padding: 4px 6px;
+    gap: 5px;
+    font-size: 9.5px;
+  }
+  .mobile-dock {
+    left: 6px;
+    right: 6px;
+    gap: 4px;
+    padding: 6px;
+  }
+  .mob-dock-pill,
+  .mob-dock-btn {
+    padding: 7px 7px;
+    font-size: 10.5px;
+  }
+  .maplibregl-ctrl-bottom-right {
+    bottom: 136px;
+    right: 4px;
+  }
 }

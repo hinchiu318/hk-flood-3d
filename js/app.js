@@ -93,6 +93,7 @@ const demPack = new TilePackArchive(
   "./data/lidar_tiles.idx.json"
 );
 let map = null;
+let mapStyleReady = false;
 let hoverPopup = null;
 let pipePopup = null;
 let customMarker = null;
@@ -721,6 +722,7 @@ function initMap() {
   });
 
   map.on("style.load", () => {
+    mapStyleReady = true;
     stormwaterStyleLoaded = true;
     setup3DScene().catch((err) => {
       console.warn("setup3DScene error:", err);
@@ -4820,6 +4822,7 @@ function bindUI() {
     document.body.classList.toggle("theme-dark", state.theme === "dark");
     document.body.classList.toggle("theme-light", state.theme === "light");
     applyTranslations();
+    mapStyleReady = false;
     stormwaterStyleLoaded = false; // new basemap style is loading
     map.setStyle(STYLES[state.theme]);
   });
@@ -5225,11 +5228,19 @@ async function main() {
   await dataReadyPromise;
 
   if (initialLocId) {
-    const goLoc = () => setTimeout(() => selectLocation(initialLocId, true), 450);
-    if (map.isStyleLoaded()) goLoc();
+    let fired = false;
+    const goLoc = () => {
+      if (fired) return;
+      fired = true;
+      setTimeout(() => selectLocation(initialLocId, true), 450);
+    };
+    if (mapStyleReady || map.isStyleLoaded()) goLoc();
     else map.once("style.load", goLoc);
   } else if (initialCustomPt) {
-    const goPt = () =>
+    let fired = false;
+    const goPt = () => {
+      if (fired) return;
+      fired = true;
       setTimeout(
         () =>
           inspectCustomPoint(
@@ -5240,7 +5251,8 @@ async function main() {
           ),
         450
       );
-    if (map.isStyleLoaded()) goPt();
+    };
+    if (mapStyleReady || map.isStyleLoaded()) goPt();
     else map.once("style.load", goPt);
   }
 }

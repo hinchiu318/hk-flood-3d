@@ -9,7 +9,7 @@ const pending = new Map();
 
 function ensureWorker() {
   if (!worker) {
-    worker = new Worker(new URL("./mini_icm_worker.js?v=33", import.meta.url));
+    worker = new Worker(new URL("./mini_icm_worker.js?v=39", import.meta.url));
     worker.onmessage = (ev) => {
       const msg = ev.data;
       const entry = pending.get(msg?.requestId);
@@ -300,6 +300,7 @@ export async function runMiniIcmSimulation({
   drainMmHr,
   tideMpd,
   useBuildings = true,
+  defences = null,
   rawStormwater = null,
   ensureStormwaterRaw = null,
   onProgress
@@ -329,13 +330,39 @@ export async function runMiniIcmSimulation({
   }
 
   let csdiPipes = null;
+  let proBounds = traced.localBox;
+  let proExtendedToSea = false;
   if (mode === "pro1d2d") {
+    // Auto-extend 1D-2D box toward the sea outfall when within 1.85 km so coastal tide-locking reaches inland trunks
+    const out = traced.outfall;
+    if (out?.isOcean && Number.isFinite(out.lat) && Number.isFinite(out.lng)) {
+      const midLatRad = ((lat * Math.PI) / 180.0);
+      const distSeaM = Math.hypot((out.lng - lng) * 111320.0 * Math.cos(midLatRad), (out.lat - lat) * 110740.0);
+      if (distSeaM <= 1850) {
+        const padLon = 0.0014;
+        const padLat = 0.0012;
+        const w = Math.min(traced.localBox.west, out.lng - padLon);
+        const e = Math.max(traced.localBox.east, out.lng + padLon);
+        const s = Math.min(traced.localBox.south, out.lat - padLat);
+        const n = Math.max(traced.localBox.north, out.lat + padLat);
+        const maxSpanLon = 2400.0 / (111320.0 * Math.cos(midLatRad));
+        const maxSpanLat = 2400.0 / 110740.0;
+        const cx = 0.5 * (w + e), cy = 0.5 * (s + n);
+        proBounds = {
+          west: e - w > maxSpanLon ? cx - 0.5 * maxSpanLon : w,
+          east: e - w > maxSpanLon ? cx + 0.5 * maxSpanLon : e,
+          south: n - s > maxSpanLat ? cy - 0.5 * maxSpanLat : s,
+          north: n - s > maxSpanLat ? cy + 0.5 * maxSpanLat : n
+        };
+        proExtendedToSea = true;
+      }
+    }
     onProgress?.(9, "pipes");
     const raw = rawStormwater || (ensureStormwaterRaw ? await ensureStormwaterRaw() : null);
     if (!raw || !Array.isArray(raw.lines)) {
       throw new Error("CSDI stormwater pipe dataset failed to load");
     }
-    csdiPipes = extractLocalCsdiPipes(raw, traced.localBox, 300);
+    csdiPipes = extractLocalCsdiPipes(raw, proBounds, proExtendedToSea ? 340 : 300);
   }
 
   onProgress?.(14, "dem");
@@ -355,11 +382,11 @@ export async function runMiniIcmSimulation({
     }
     allowLod2 = dxEst <= 20.0;
   } else if (mode === "pro1d2d") {
-    simBounds = traced.localBox;
+    simBounds = proBounds;
     const lod2Keys = lidar.getVisibleLod2Keys(simBounds);
     if (lod2Keys.length > 0) {
-      targetNx = 72;
-      targetNy = 72;
+      targetNx = proExtendedToSea ? 80 : 72;
+      targetNy = proExtendedToSea ? 80 : 72;
       allowLod2 = true;
     } else {
       targetNx = 60;
@@ -399,6 +426,7 @@ export async function runMiniIcmSimulation({
     grid
   };
   if (csdiPipes) simPayload.csdiPipes = csdiPipes;
+  if (Array.isArray(defences) && defences.length > 0) simPayload.defences = defences;
 
   const simRes = await callWorker(
     simPayload,
@@ -753,4 +781,93 @@ export function buildDepthScaleSvg({ pointDepthM = null, maxDepthM = null, lang 
       <text x="${xL}" y="${H - 6}" text-anchor="start" font-size="7.8" font-weight="600" fill="currentColor" opacity="0.72">${groundTxt}</text>
       <text x="${xR}" y="${H - 6}" text-anchor="end" font-size="7.4" fill="currentColor" opacity="0.62">${hiddenTxt}</text>
     </svg>`;
+}
+
+/**
+ * Build UTF-8 BOM CSV export of Pro 1D-2D simulated conduits and surcharged manholes (opens cleanly in Excel).
+ */
+export function buildPro1d2dCsv(result, lang = "tc") {
+  const sim = result?.sim;
+  if (!sim?.pipe1dSummary || sim.pipe1dSummary.empty) return "";
+  const isTc = lang !== "en";
+  const esc = (v) => {
+    const s = String(v ?? "");
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = [];
+  lines.push(
+    isTc
+      ? "# MiniICM Pro 1D-2D 模擬匯出（篩查級 CSDI 實測渠網；非設計用 DIA）"
+      : "# MiniICM Pro 1D-2D Simulation Export (Screening-grade CSDI pipes; not a statutory DIA)"
+  );
+  lines.push(`# CenterLat,${result.lat.toFixed(6)},CenterLng,${result.lng.toFixed(6)},Rain_mm_hr,${result.rainMmHr},Tide_mPD,${Number(result.tideMpd).toFixed(2)},MassError_pct,${sim.massBalance.errorPct.toFixed(3)}`);
+  lines.push("");
+  lines.push(
+    isTc
+      ? "類型,ID,寬度_mm,高度_mm,排數,峰值流量_m3s,峰值流速_ms,最高充滿度_pct,頂水滿管,經度,緯度,地面高程_mPD,渠底高程_mPD,最高水頭_mPD,1D轉2D溢流_m3,2D轉1D回流_m3,渠底來源"
+      : "FeatureType,ID,Width_mm,Height_mm,Cells,PeakQ_m3s,PeakV_ms,PeakFill_pct,Surcharged,Lng,Lat,Ground_mPD,Invert_mPD,PeakHead_mPD,Overflow1D2D_m3,Return2D1D_m3,InvertSource"
+  );
+  const ilLabels = isTc ? ["覆土估算", "拓撲內插", "CSDI實測"] : ["Estimated", "Interpolated", "CSDI_Measured"];
+  const kindLbls = isTc ? ["雨水渠", "多排管", "箱形暗渠"] : ["Pipe", "MultiPipe", "BoxCulvert"];
+  for (const f of sim.pipes1dGeoJSON?.features || []) {
+    const p = f.properties || {};
+    lines.push([
+      kindLbls[Number(p.kind) || 0] || "Pipe",
+      p.fid || "",
+      p.w || 0,
+      p.h || 0,
+      p.c || 1,
+      p.peakQ ?? "",
+      p.peakV ?? "",
+      Math.round((Number(p.surRatio) || 0) * 100),
+      p.surcharged ? "YES" : "NO",
+      "", "", "", "", "", "", "", ""
+    ].map(esc).join(","));
+  }
+  for (const f of sim.surchargedGeoJSON?.features || []) {
+    const p = f.properties || {};
+    const [lng, lat] = f.geometry?.coordinates || ["", ""];
+    lines.push([
+      isTc ? "溢流沙井" : "SurchargedMH",
+      p.id || "",
+      "", "", "", "", "", "", "YES",
+      Number(lng).toFixed(6),
+      Number(lat).toFixed(6),
+      p.gl ?? "",
+      p.inv ?? "",
+      p.peakHead ?? "",
+      p.vol12 ?? 0,
+      p.vol21 ?? 0,
+      ilLabels[Math.min(2, Math.max(0, Number(p.ilSrc) || 0))]
+    ].map(esc).join(","));
+  }
+  return "\uFEFF" + lines.join("\r\n");
+}
+
+/**
+ * Build merged GeoJSON FeatureCollection (simulated 1D conduits + surcharged manholes) for QGIS / ArcGIS Pro.
+ */
+export function buildPro1d2dGeoJson(result) {
+  const sim = result?.sim;
+  if (!sim?.pipe1dSummary || sim.pipe1dSummary.empty) return null;
+  const features = [];
+  for (const f of sim.pipes1dGeoJSON?.features || []) {
+    features.push({ ...f, properties: { featureType: "conduit_1d", ...(f.properties || {}) } });
+  }
+  for (const f of sim.surchargedGeoJSON?.features || []) {
+    features.push({ ...f, properties: { featureType: "surcharged_manhole", ...(f.properties || {}) } });
+  }
+  return {
+    type: "FeatureCollection",
+    metadata: {
+      source: "hk-flood-3d MiniICM Pro 1D-2D (preliminary screening)",
+      lat: result.lat,
+      lng: result.lng,
+      rainMmHr: result.rainMmHr,
+      tideMpd: result.tideMpd,
+      massErrorPct: sim.massBalance.errorPct,
+      summary: sim.pipe1dSummary
+    },
+    features
+  };
 }

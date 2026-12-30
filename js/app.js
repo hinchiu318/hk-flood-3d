@@ -1,6 +1,6 @@
-import { I18N } from "./i18n.js?v=37";
+import { I18N } from "./i18n.js?v=39";
 import { fetchLiveHKO, fetchHKOTides } from "./hko.js?v=22";
-import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=32";
+import { HKLidarEngine, TIDE_GAUGE_KEYS, TilePackArchive } from "./lidar.js?v=39";
 import { searchHKAddress, searchLocalHKPlaces } from "./hk_search.js?v=22";
 import { initAnalytics, trackEvent } from "./analytics.js?v=22";
 import { downloadShareCard } from "./share_card.js?v=22";
@@ -10,8 +10,10 @@ import {
   renderDepthFrameToDataUrl,
   renderRiskFrameToDataUrl,
   buildHydrographSvg,
-  buildDepthScaleSvg
-} from "./mini_icm_controller.js?v=33";
+  buildDepthScaleSvg,
+  buildPro1d2dCsv,
+  buildPro1d2dGeoJson
+} from "./mini_icm_controller.js?v=39";
 
 const STYLES = {
   dark: "https://tiles.openfreemap.org/styles/dark",
@@ -46,10 +48,13 @@ const state = {
   hko: null,
   hkoTides: null,
   siteConfig: null,
+  floodDefences: [],
+  historicalValidation: null,
   activeReportContext: null,
   layers: {
     lidarFlood: true,
     pluvial: true,
+    maskWaterways: true,
     coastal: true,
     works: true,
     blockage: true,
@@ -79,6 +84,10 @@ const state = {
     viewMode: "peak", // "peak" | "frame"
     layerMode: "depth", // "depth" | "risk"
     useBuildings: true,
+    useDefences: true,
+    usePlannedDefences: false,
+    tideCompare: null,
+    comparingTide: false,
     frameIdx: 5,
     playing: false,
     playTimer: null,
@@ -187,6 +196,13 @@ function getActiveClimateEntry() {
   if (!cd) return fallback;
 
   const { year, scenario, bound, returnPeriod } = state.climate;
+  if (returnPeriod === "blackrain2023") {
+    return {
+      levels: cd.present.levels["highTide"] || cd.present.levels["2"],
+      slr_m: 0,
+      rainfall_inc_pct: 0
+    };
+  }
   if (year === "present") {
     return {
       levels: cd.present.levels[returnPeriod] || cd.present.levels["50"],
@@ -221,6 +237,10 @@ function getMaxActiveWaterLevel() {
 function getEffectiveRainMmHr(year, scenario, returnPeriod, rainZoneKey = "hko") {
   const cd = state.climateData;
   if (!cd) return 0;
+  if (returnPeriod === "blackrain2023") {
+    const map23 = { hko: 158.1, tms: 166.0, wlantau: 154.9, ndist: 142.3 };
+    return map23[rainZoneKey] ?? 158.1;
+  }
   const zoneTable = cd.rainfall_zones?.[rainZoneKey]?.base_rain_mm_hr || cd.base_rain_mm_hr;
   const base = Number(zoneTable?.[returnPeriod] ?? cd.base_rain_mm_hr?.[returnPeriod] ?? 0);
   if (base <= 0) return 0;
@@ -252,9 +272,10 @@ function getActiveRainMmHr() {
 }
 
 function getPluvialTileUrlTemplate() {
-  const horizon = state.climate.year || "present";
+  const horizon = state.climate.returnPeriod === "blackrain2023" ? "blackrain2023" : (state.climate.year || "present");
   const rain10 = Math.round(getActiveRainMmHr() * 10);
-  return `hkpluvial://{z}/{x}/{y}/${horizon}/${rain10}`;
+  const maskFlag = state.layers.maskWaterways ? 1 : 0;
+  return `hkpluvial://{z}/{x}/{y}/${horizon}/${rain10}/${maskFlag}`;
 }
 
 function getFloodTileUrlTemplate() {
@@ -290,7 +311,7 @@ function getScenarioSummaryText() {
 // --- Data Loading ---
 
 async function loadAllData() {
-  const [dsdCoastalRes, dsdWorksRes, dsdBlockageRes, urbanRes, climateRes, siteCfgRes, histRes] = await Promise.all([
+  const [dsdCoastalRes, dsdWorksRes, dsdBlockageRes, urbanRes, climateRes, siteCfgRes, histRes, defRes, valRes] = await Promise.all([
     fetch("./data/dsd_coastal_areas.geojson"),
     fetch("./data/dsd_works.json"),
     fetch("./data/dsd_blockage.json"),
@@ -298,6 +319,8 @@ async function loadAllData() {
     fetch("./data/climate_projections.json"),
     fetch("./data/site_config.json", { cache: "no-cache" }).catch(() => null),
     fetch("./data/historical_events.json").catch(() => null),
+    fetch("./data/flood_defences.json?v=39").catch(() => null),
+    fetch("./data/historical_validation.json?v=39").catch(() => null),
     lidar.load()
   ]);
 
@@ -315,6 +338,11 @@ async function loadAllData() {
     initAnalytics(state.siteConfig?.analytics?.goatcounter_code || "");
   }
   const histJson = histRes && histRes.ok ? await histRes.json() : { events: [] };
+  const defJson = defRes && defRes.ok ? await defRes.json() : { facilities: [] };
+  state.floodDefences = Array.isArray(defJson.facilities) ? defJson.facilities : [];
+  if (valRes && valRes.ok) {
+    state.historicalValidation = await valRes.json();
+  }
   state.districts = urbanJson.districts || [];
   state.dsdMeta.blockagePdfEn = dsdBlockageJson.pdf_en || "";
   state.dsdMeta.blockagePdfTc = dsdBlockageJson.pdf_tc || "";
@@ -656,7 +684,7 @@ function initMap() {
     });
     maplibregl.addProtocol("hkpluvial", async (params, abortController) => {
       if (!lidar.ready && dataReadyPromise) await dataReadyPromise;
-      const m = params.url.match(/^hkpluvial:\/\/(\d+)\/(\d+)\/(\d+)\/([a-z0-9]+)\/(\d+)$/);
+      const m = params.url.match(/^hkpluvial:\/\/(\d+)\/(\d+)\/(\d+)\/([a-z0-9]+)\/(\d+)(?:\/([01]))?$/);
       if (!m) return { data: lidar.getEmptyTileBuffer() };
       syncViewportFocus();
       const z = Number(m[1]);
@@ -664,12 +692,13 @@ function initMap() {
       const y = Number(m[3]);
       const horizon = m[4];
       const rainMm = Number(m[5]) / 10.0;
+      const maskWw = m[6] !== "0";
       const buf = await lidar.scheduleTileRender(
         params.url,
         z,
         x,
         y,
-        () => lidar.renderPluvialTilePng(z, x, y, rainMm, horizon),
+        () => lidar.renderPluvialTilePng(z, x, y, rainMm, horizon, maskWw),
         abortController?.signal
       );
       return { data: buf };
@@ -2376,6 +2405,14 @@ function buildMiniIcmCardHtml(lat, lng, isOcean, coastalSample = null) {
         <input id="icmBuildingsChk" type="checkbox" ${mi.useBuildings ? "checked" : ""} ${isRunning ? "disabled" : ""} />
         <span>${escapeHtml(t.miniIcmBuildingsToggle)}</span>
       </label>
+      <label class="mini-icm-bldg-toggle">
+        <input id="icmDefencesChk" type="checkbox" ${mi.useDefences ? "checked" : ""} ${isRunning ? "disabled" : ""} />
+        <span>${escapeHtml(t.miniIcmDefencesToggle)}</span>
+      </label>
+      <label class="mini-icm-bldg-toggle">
+        <input id="icmPlannedDefencesChk" type="checkbox" ${mi.usePlannedDefences ? "checked" : ""} ${isRunning ? "disabled" : ""} />
+        <span>${escapeHtml(t.miniIcmPlannedDefencesToggle)}</span>
+      </label>
     </div>
     <div class="mini-icm-actions">
       <button id="icmRunBtn" type="button" class="btn btn-primary mini-icm-run-btn" ${isRunning ? "disabled" : ""}>
@@ -2454,8 +2491,8 @@ function buildMiniIcmCardHtml(lat, lng, isOcean, coastalSample = null) {
           <div class="mini-icm-kpi-val is-hi">${sim.peakPointDepthM.toFixed(2)} m</div>
         </div>
         <div class="mini-icm-kpi">
-          <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiMaxDepth)}</div>
-          <div class="mini-icm-kpi-val is-warn">${sim.peakDomainDepthM.toFixed(2)} m</div>
+          <div class="mini-icm-kpi-lbl">${escapeHtml(sim.hasUrbanCells ? t.miniIcmKpiUrbanDepth : t.miniIcmKpiMaxDepth)}</div>
+          <div class="mini-icm-kpi-val is-warn">${(sim.hasUrbanCells ? sim.peakUrbanDepthM : sim.peakDomainDepthM).toFixed(2)} m</div>
         </div>
         <div class="mini-icm-kpi">
           <div class="mini-icm-kpi-lbl">${escapeHtml(t.miniIcmKpiSpeed)}</div>
@@ -2466,6 +2503,28 @@ function buildMiniIcmCardHtml(lat, lng, isOcean, coastalSample = null) {
           <div class="mini-icm-kpi-val">${sim.massBalance.errorPct.toFixed(2)}%</div>
         </div>
       </div>
+      ${
+        sim.hasUrbanCells && sim.peakDomainDepthM > sim.peakUrbanDepthM + 0.5
+          ? `<div class="mini-icm-valley-note">${escapeHtml(t.miniIcmValleyNote(sim.peakDomainDepthM))}</div>`
+          : ""
+      }
+      ${
+        Array.isArray(sim.defenceSummary) && sim.defenceSummary.length > 0
+          ? `<div class="mini-icm-def-summary">
+               <strong>🛡️ ${escapeHtml(t.miniIcmDefSummaryHead)}</strong>
+               ${sim.defenceSummary
+                 .map((df) => {
+                   const nm = state.lang === "tc" ? df.name_tc : df.name_en;
+                   const stTag = df.status === "under_construction" ? ` 🏗️(${df.year || "2027–30"})` : "";
+                   const capParts = [];
+                   if (df.capacityM3 > 0) capParts.push(`${df.storedM3.toLocaleString()} / ${df.capacityM3.toLocaleString()} m³ (${df.utilPct}%)`);
+                   if (df.pumpedM3 > 0) capParts.push(`${state.lang === "tc" ? "強排" : "Pumped"} ${df.pumpedM3.toLocaleString()} m³`);
+                   return `<div>• ${escapeHtml(nm + stTag)}：${escapeHtml(capParts.join(" · "))}</div>`;
+                 })
+                 .join("")}
+             </div>`
+          : ""
+      }
       ${
         sim.pipe1dSummary
           ? sim.pipe1dSummary.empty
@@ -2504,6 +2563,24 @@ function buildMiniIcmCardHtml(lat, lng, isOcean, coastalSample = null) {
                    </div>
                    <div class="mini-icm-il-txt">${escapeHtml(t.miniIcmProIlLabel(sim.pipe1dSummary.ilKnownPct, sim.pipe1dSummary.ilInterpPct, sim.pipe1dSummary.ilEstPct))}</div>
                  </div>
+                 <div class="mini-icm-pro-actions">
+                   <button id="icmExportCsvBtn" type="button" class="clim-chip">${escapeHtml(t.miniIcmExportCsvBtn)}</button>
+                   <button id="icmExportGeoBtn" type="button" class="clim-chip">${escapeHtml(t.miniIcmExportGeoBtn)}</button>
+                   <button id="icmTideCompareBtn" type="button" class="clim-chip ${mi.tideCompare ? "active" : ""}" ${mi.comparingTide ? "disabled" : ""}>${escapeHtml(mi.comparingTide ? t.miniIcmTideComparingBtn : t.miniIcmTideCompareBtn)}</button>
+                 </div>
+                 ${
+                   mi.tideCompare
+                     ? `<div class="mini-icm-delta-box">
+                          <div class="mini-icm-delta-title">${escapeHtml(t.miniIcmDeltaTitle(mi.tideCompare.highTideMpd, mi.tideCompare.lowTideMpd))}</div>
+                          <div class="mini-icm-delta-grid">
+                            <span>${state.lang === "tc" ? "溢流沙井 Δ" : "Surch. MH Δ"}: <strong>${mi.tideCompare.dNodes >= 0 ? "+" : ""}${mi.tideCompare.dNodes}</strong></span>
+                            <span>${state.lang === "tc" ? "1D→2D 溢流 Δ" : "1D→2D Δ"}: <strong>${mi.tideCompare.dVol12 >= 0 ? "+" : ""}${mi.tideCompare.dVol12.toLocaleString()} m³</strong></span>
+                            <span>${state.lang === "tc" ? "排海總量 Δ" : "Outfall Vol Δ"}: <strong>${mi.tideCompare.outPct >= 0 ? "+" : ""}${mi.tideCompare.outPct.toFixed(0)}%</strong></span>
+                            <span>${state.lang === "tc" ? "此點水深 Δh" : "Point Δh"}: <strong>${mi.tideCompare.dPtH >= 0 ? "+" : ""}${mi.tideCompare.dPtH.toFixed(2)} m</strong></span>
+                          </div>
+                        </div>`
+                     : ""
+                 }
                  <div class="mini-icm-pro-disclaimer">${escapeHtml(t.miniIcmProDisclaimer)}</div>
                </div>`
           : ""
@@ -2519,10 +2596,10 @@ function buildMiniIcmCardHtml(lat, lng, isOcean, coastalSample = null) {
           : ""
       }
       ${
-        sim.peakPointDepthM >= 0.15 || sim.peakDomainDepthM >= 0.15
+        sim.peakPointDepthM >= 0.15 || (sim.hasUrbanCells ? sim.peakUrbanDepthM : sim.peakDomainDepthM) >= 0.15
           ? `<div class="depth-scale-wrap">
                <div class="depth-scale-wrap-title">${escapeHtml(t.miniIcmDepthGraphicTitle)}</div>
-               ${buildDepthScaleSvg({ pointDepthM: sim.peakPointDepthM, maxDepthM: sim.peakDomainDepthM, lang: state.lang })}
+               ${buildDepthScaleSvg({ pointDepthM: sim.peakPointDepthM, maxDepthM: sim.hasUrbanCells ? sim.peakUrbanDepthM : sim.peakDomainDepthM, lang: state.lang })}
              </div>`
           : ""
       }
@@ -2701,6 +2778,88 @@ function bindMiniIcmCardEvents(body, lat, lng, coastalSample) {
     mi.useBuildings = Boolean(e.target.checked);
   });
 
+  body.querySelector("#icmDefencesChk")?.addEventListener("change", (e) => {
+    mi.useDefences = Boolean(e.target.checked);
+  });
+
+  body.querySelector("#icmPlannedDefencesChk")?.addEventListener("change", (e) => {
+    mi.usePlannedDefences = Boolean(e.target.checked);
+  });
+
+  const downloadBlob = (content, filename, mime) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  body.querySelector("#icmExportCsvBtn")?.addEventListener("click", () => {
+    if (!mi.result) return;
+    const csv = buildPro1d2dCsv(mi.result, state.lang);
+    if (!csv) return;
+    downloadBlob(csv, `mini_icm_pro1d2d_${lat.toFixed(4)}_${lng.toFixed(4)}.csv`, "text/csv;charset=utf-8");
+  });
+
+  body.querySelector("#icmExportGeoBtn")?.addEventListener("click", () => {
+    if (!mi.result) return;
+    const gj = buildPro1d2dGeoJson(mi.result);
+    if (!gj) return;
+    downloadBlob(JSON.stringify(gj, null, 2), `mini_icm_pro1d2d_${lat.toFixed(4)}_${lng.toFixed(4)}.geojson`, "application/geo+json");
+  });
+
+  body.querySelector("#icmTideCompareBtn")?.addEventListener("click", async () => {
+    if (!mi.result || mi.status === "running" || mi.comparingTide) return;
+    const baseRes = mi.result;
+    const baseSim = baseRes.sim;
+    if (!baseSim?.pipe1dSummary || baseSim.pipe1dSummary.empty) return;
+    const info = getMiniIcmTideInfo(lat, lng, coastalSample);
+    const altTide = Math.abs(baseRes.tideMpd - info.mhhwMpd) < 0.15 ? info.surgeMpd : info.mhhwMpd;
+    if (Math.abs(altTide - baseRes.tideMpd) < 0.15) return;
+
+    mi.comparingTide = true;
+    refreshActiveInspector();
+    try {
+      const defList = getMiniIcmDefencesForRun(lat, lng, 1200);
+      const altRes = await runMiniIcmSimulation({
+        lidar,
+        map,
+        lat,
+        lng,
+        mode: "pro1d2d",
+        rainMmHr: baseRes.rainMmHr,
+        drainMmHr: baseRes.drainMmHr,
+        tideMpd: altTide,
+        useBuildings: mi.useBuildings,
+        defences: defList,
+        rawStormwater: stormwaterRaw,
+        ensureStormwaterRaw
+      });
+      const highRes = baseRes.tideMpd >= altRes.tideMpd ? baseRes : altRes;
+      const lowRes = baseRes.tideMpd >= altRes.tideMpd ? altRes : baseRes;
+      const hP = highRes.sim.pipe1dSummary;
+      const lP = lowRes.sim.pipe1dSummary;
+      const outPct = lP.outfall1dOutM3 > 10 ? ((hP.outfall1dOutM3 - lP.outfall1dOutM3) / lP.outfall1dOutM3) * 100 : 0;
+      mi.tideCompare = {
+        highTideMpd: highRes.tideMpd,
+        lowTideMpd: lowRes.tideMpd,
+        dNodes: hP.nSurchargedNodes - lP.nSurchargedNodes,
+        dVol12: hP.vol1dTo2dM3 - lP.vol1dTo2dM3,
+        outPct,
+        dPtH: highRes.sim.peakPointDepthM - lowRes.sim.peakPointDepthM
+      };
+    } catch (err) {
+      console.warn("Tide comparison failed:", err);
+    } finally {
+      mi.comparingTide = false;
+      refreshActiveInspector();
+    }
+  });
+
   body.querySelectorAll("[data-icm-layer]").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (!mi.result) return;
@@ -2728,6 +2887,8 @@ function bindMiniIcmCardEvents(body, lat, lng, coastalSample) {
     try {
       const tideInfo = getMiniIcmTideInfo(lat, lng, coastalSample);
       const chosenTideMpd = Number(tideInfo.tideMpd) || 0;
+      mi.tideCompare = null;
+      const defList = getMiniIcmDefencesForRun(lat, lng, mi.mode === "catchment" ? 3000 : 1200);
       const res = await runMiniIcmSimulation({
         lidar,
         map,
@@ -2738,6 +2899,7 @@ function bindMiniIcmCardEvents(body, lat, lng, coastalSample) {
         drainMmHr: mi.drainMmHr,
         tideMpd: chosenTideMpd,
         useBuildings: mi.useBuildings,
+        defences: defList,
         rawStormwater: stormwaterRaw,
         ensureStormwaterRaw,
         onProgress: (pct, stage) => {
@@ -2844,6 +3006,53 @@ function refreshActiveInspector() {
   syncActiveRainZoneHighlight();
 }
 
+function findFloodDefencesAt(lat, lng, extraPadM = 0) {
+  if (!Array.isArray(state.floodDefences) || state.floodDefences.length === 0) return [];
+  const out = [];
+  for (const df of state.floodDefences) {
+    const distM = haversineKm(lat, lng, df.lat, df.lng) * 1000.0;
+    if (distM <= (Number(df.radius_m) || 800) + extraPadM) out.push(df);
+  }
+  return out;
+}
+
+function findOperationalDefencesNear(lat, lng, halfBoxM = 1100) {
+  return findFloodDefencesAt(lat, lng, halfBoxM).filter((df) => df.status === "operational");
+}
+
+function getMiniIcmDefencesForRun(lat, lng, halfBoxM = 1200) {
+  const mi = state.miniIcm;
+  const near = findFloodDefencesAt(lat, lng, halfBoxM);
+  const out = [];
+  for (const df of near) {
+    if (df.status === "operational" && mi.useDefences) out.push(df);
+    else if (df.status === "under_construction" && mi.usePlannedDefences) out.push({ ...df, allowPlanned: true });
+  }
+  return out;
+}
+
+const WAVE_OVERTOP_ZONES = [
+  { lat: 22.2772, lng: 114.2405, rKm: 0.75 }, // Heng Fa Chuen
+  { lat: 22.2882, lng: 114.2392, rKm: 0.65 }, // Lei Yue Mun
+  { lat: 22.3046, lng: 114.2608, rKm: 0.85 }, // Tseung Kwan O South
+  { lat: 22.2660, lng: 114.2490, rKm: 0.65 }, // Chai Wan waterfront
+  { lat: 22.2310, lng: 114.2520, rKm: 0.75 }, // Shek O
+  { lat: 22.2185, lng: 114.2125, rKm: 0.65 }, // Stanley
+  { lat: 22.3815, lng: 114.2740, rKm: 0.75 }, // Sai Kung waterfront
+  { lat: 22.2080, lng: 114.0285, rKm: 0.70 }, // Cheung Chau east/south
+  { lat: 22.2542, lng: 113.8626, rKm: 0.55 }  // Tai O exposed edge
+];
+
+function buildWaveOvertopBannerHtml(lat, lng, coastalSample) {
+  if (!coastalSample || coastalSample.isOcean) return "";
+  const wl = Number(coastalSample.waterLevelMpd || 0);
+  const elev = Number(coastalSample.elevMpd ?? 99);
+  if (wl < 2.8 || elev > wl + 3.2) return "";
+  const exposed = WAVE_OVERTOP_ZONES.some((z) => haversineKm(lat, lng, z.lat, z.lng) <= z.rKm);
+  if (!exposed) return "";
+  return `<div class="wave-overtop-banner">${escapeHtml(I18N[state.lang].waveOvertopWarning)}</div>`;
+}
+
 function buildRainImpactCardHtml(lat, lng, coastalSample) {
   const t = I18N[state.lang];
   if (state.surgeMode !== "climate") {
@@ -2864,7 +3073,8 @@ function buildRainImpactCardHtml(lat, lng, coastalSample) {
       </div>`;
   }
 
-  const pluv = lidar.samplePluvial(lat, lng, rainMm, coastalSample, state.climate.year);
+  const pluvHorizon = state.climate.returnPeriod === "blackrain2023" ? "blackrain2023" : state.climate.year;
+  const pluv = lidar.samplePluvial(lat, lng, rainMm, coastalSample, pluvHorizon);
   const zKey = pluv.rainZoneKey || lidar.getRainZoneKeyAtLatLng(lat, lng);
   const zoneRainMm = getActiveZoneRainMmHr(lat, lng) || rainMm;
   const zoneLabel = t.rainZoneLabels?.[zKey] || zKey;
@@ -2888,8 +3098,32 @@ function buildRainImpactCardHtml(lat, lng, coastalSample) {
       ${
         pluv.depthM >= 0.15
           ? `<div style="font-size:11.2px;color:#fbbf24;font-weight:600;margin-top:4px;">${escapeHtml(t.rainDepthLine(pluv.depthM))}</div>`
+          : state.layers.maskWaterways && pluv.inWaterway
+          ? `<div class="waterway-notice">${escapeHtml(t.waterwayMaskedNotice)}</div>`
           : ""
       }
+      ${(() => {
+        const defs = findFloodDefencesAt(lat, lng, 0);
+        if (!defs.length) return "";
+        const rpNum = Number(state.climate.returnPeriod) || 50;
+        const isOver = state.climate.year === "2100" || rpNum > 50;
+        return defs
+          .map((df) => {
+            const nm = state.lang === "tc" ? df.name_tc : df.name_en;
+            const capParts = [];
+            if (df.capacity_m3 > 0) capParts.push(`${Number(df.capacity_m3).toLocaleString()} m³`);
+            if (df.pump_m3s > 0) capParts.push(`${df.pump_m3s} m³/s`);
+            const capTxt = capParts.join(" + ");
+            if (df.status === "operational") {
+              const sub = isOver
+                ? t.defenceOpSubOver(capTxt, df.design_rp || 50)
+                : t.defenceOpSubWithin(capTxt, df.design_rp || 50);
+              return `<div class="defence-banner is-op"><strong>${escapeHtml(t.defenceOpTitle(nm))}</strong>${escapeHtml(sub)}</div>`;
+            }
+            return `<div class="defence-banner is-uc"><strong>${escapeHtml(t.defenceUcTitle(nm, df.year))}</strong>${escapeHtml(t.defenceUcSub(capTxt))}</div>`;
+          })
+          .join("");
+      })()}
       ${
         showPluvScale
           ? `<div class="depth-scale-wrap">${buildDepthScaleSvg({ pointDepthM: pluv.depthM, lang: state.lang })}</div>`
@@ -3373,6 +3607,7 @@ function renderCustomInspector(pin) {
           ? `<div class="depth-scale-wrap">${buildDepthScaleSvg({ pointDepthM: sample.depthM, lang: state.lang })}</div>`
           : ""
       }
+      ${buildWaveOvertopBannerHtml(pin.lat, pin.lng, sample)}
     </div>
 
     ${buildRainImpactCardHtml(pin.lat, pin.lng, sample)}
@@ -3657,6 +3892,7 @@ function renderInspector(loc) {
           ? `<div class="depth-scale-wrap">${buildDepthScaleSvg({ pointDepthM: sample.depthM, lang: state.lang })}</div>`
           : ""
       }
+      ${buildWaveOvertopBannerHtml(loc.lat, loc.lng, sample)}
     </div>
 
     ${buildRainImpactCardHtml(loc.lat, loc.lng, sample)}
@@ -3803,6 +4039,7 @@ function applyTranslations() {
   setText("lblLayerGroupAdv", t.layerGroupAdv);
   setText("lblLayerLidarFlood", t.layerLidarFlood);
   setText("lblLayerPluvial", t.layerPluvial);
+  setText("lblLayerMaskWaterways", t.layerMaskWaterways);
   setText("lblLayerCoastal", t.layerCoastal);
   setText("lblLayerWorks", t.layerWorks);
   setText("lblLayerBlockage", t.layerBlockage);
@@ -3947,9 +4184,26 @@ function renderSurgeControls() {
         });
       });
     }
+    const brBtn = document.getElementById("btnBlackRain2023");
+    if (brBtn) {
+      brBtn.textContent = t.blackRain2023Btn;
+      brBtn.classList.toggle("active", state.climate.returnPeriod === "blackrain2023");
+      if (!brBtn.dataset.bound) {
+        brBtn.dataset.bound = "1";
+        brBtn.addEventListener("click", () => {
+          state.climate.returnPeriod = "blackrain2023";
+          applyClimateChange();
+        });
+      }
+    }
     const rpProbEl = document.getElementById("climateRpProbNote");
-    if (rpProbEl && typeof t.rpProbLine === "function") {
-      rpProbEl.textContent = t.rpProbLine(state.climate.returnPeriod);
+    if (rpProbEl) {
+      rpProbEl.textContent =
+        state.climate.returnPeriod === "blackrain2023"
+          ? t.blackRain2023ProbNote
+          : typeof t.rpProbLine === "function"
+          ? t.rpProbLine(state.climate.returnPeriod)
+          : "";
     }
 
     // 4-Station Regional Water Level Cards (with Today's HKO Astronomical Tide!)
@@ -4244,18 +4498,39 @@ function renderGuideModal() {
       </ul>
     </div>
 
-    ${
-      t.modalValidationRows?.length
-        ? `<div class="modal-section">
+    ${(() => {
+      const hv = state.historicalValidation;
+      const useAuto = Boolean(hv && Array.isArray(hv.rows) && hv.rows.length > 0);
+      const valRows = useAuto
+        ? hv.rows.map((r) => ({
+            event: state.lang === "tc" ? r.event_tc : r.event_en,
+            obs: state.lang === "tc" ? r.obs_tc : r.obs_en,
+            model: state.lang === "tc" ? r.model_tc : r.model_en,
+            verdict: state.lang === "tc" ? r.verdict_tc : r.verdict_en,
+            cls: r.cls,
+            note: state.lang === "tc" ? r.note_tc : r.note_en
+          }))
+        : t.modalValidationRows || [];
+      if (!valRows.length) return "";
+      const sumHtml =
+        useAuto && hv.summary
+          ? `<div class="val-scorecard">
+               <span class="val-chip is-pluv">${escapeHtml(t.valScorePluvial(hv.summary.pluvialMatch, hv.summary.pluvialPartial, hv.summary.pluvialTotal))}</span>
+               <span class="val-chip is-coast">${escapeHtml(t.valScoreCoastal(hv.summary.coastalMatch, hv.summary.coastalPartial, hv.summary.coastalTotal))}</span>
+               <span class="val-chip is-na">${escapeHtml(t.valScoreNa(hv.summary.landslipExcluded))}</span>
+             </div>`
+          : "";
+      return `<div class="modal-section">
             <h3>${escapeHtml(t.modalValidationTitle)}</h3>
             <p style="font-size:12px;line-height:1.5;color:var(--text-secondary);margin-top:4px;">${escapeHtml(t.modalValidationIntro)}</p>
+            ${sumHtml}
             <div class="guide-table-wrap">
               <table class="guide-table">
                 <thead>
                   <tr>${t.modalValidationCols.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr>
                 </thead>
                 <tbody>
-                  ${t.modalValidationRows
+                  ${valRows
                     .map(
                       (r) => `<tr>
                         <td><strong>${escapeHtml(r.event)}</strong></td>
@@ -4268,9 +4543,8 @@ function renderGuideModal() {
                 </tbody>
               </table>
             </div>
-          </div>`
-        : ""
-    }
+          </div>`;
+    })()}
 
     ${
       t.modalIntlItems?.length
@@ -4946,6 +5220,12 @@ function bindUI() {
   document.getElementById("chkPluvial").addEventListener("change", (e) => {
     state.layers.pluvial = e.target.checked;
     updateLiDARFloodOverlay(false);
+  });
+  document.getElementById("chkMaskWaterways")?.addEventListener("change", (e) => {
+    state.layers.maskWaterways = e.target.checked;
+    lidar.maskWaterways = e.target.checked;
+    updateLiDARFloodOverlay(true);
+    refreshActiveInspector();
   });
   document.getElementById("chkCoastal").addEventListener("change", (e) => {
     state.layers.coastal = e.target.checked;

@@ -24,7 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" /></noscript>
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=38" />
+  <link rel="stylesheet" href="./css/styles.css?v=39" />
 </head>
 <body class="theme-dark">
   <!-- Zero-Delay Startup Loading Screen -->
@@ -144,6 +144,7 @@
 
         <div class="ctrl-sublabel" id="climateRpLabel">極端天氣每年發生機率 (AEP) [重現期 (Return Period)]</div>
         <div id="climateRpGrid" class="chip-grid-4"></div>
+        <button id="btnBlackRain2023" class="blackrain-2023-btn" type="button">⛈ 2023 世紀黑雨級全港壓力測試（12h 605.8mm）</button>
         <div id="climateRpProbNote" class="rp-prob-note"></div>
 
         <div id="climateStationNote" class="station-grid-note"></div>
@@ -242,8 +243,15 @@
         </label>
 
         <details class="layer-advanced">
-          <summary id="lblLayerGroupAdv" class="layer-adv-summary">進階底圖與雨水渠管 (3)</summary>
+          <summary id="lblLayerGroupAdv" class="layer-adv-summary">進階底圖與雨水渠管 (4)</summary>
           <div class="layer-list layer-adv-body">
+            <label class="layer-toggle">
+              <span class="layer-toggle-left">
+                <span class="dot-tag dot-pluvial"></span>
+                <span id="lblLayerMaskWaterways">隱藏河道及山溪內行水（只顯示溢堤積水）</span>
+              </span>
+              <input id="chkMaskWaterways" type="checkbox" checked />
+            </label>
             <label class="layer-toggle">
               <span class="layer-toggle-left">
                 <span class="dot-tag dot-pipe"></span>
@@ -365,6 +373,6 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script type="module" src="./js/app.js?v=38"></script>
+  <script type="module" src="./js/app.js?v=39"></script>
 </body>
 </html>

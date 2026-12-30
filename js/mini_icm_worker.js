@@ -1261,7 +1261,7 @@ function buildAutoRepaired1DNetwork(csdiPipes, grid, active, isOcean, isRural, t
   };
 }
 
-function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd, grid, csdiPipes = null }) {
+function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd, grid, csdiPipes = null, defences = null }) {
   const { nx, ny, dx, dy, bounds, z, isOcean, buildingMask } = grid;
   const nCells = nx * ny;
   const cellArea = dx * dy;
@@ -1598,6 +1598,69 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
   const upRunoffCoeff = 0.85;
   const upInitLossMm = 1.0;
   let cumRainMm = 0.0;
+
+  // Operational DSD Stormwater Storage Tanks & Pumping Stations intersecting the simulation domain
+  const activeDefences = [];
+  let volDefenceOutM3 = 0.0;
+  if (Array.isArray(defences) && defences.length > 0) {
+    const midLatRad = (((south + north) * 0.5) * Math.PI) / 180.0;
+    const mPerLon = 111320.0 * Math.cos(midLatRad);
+    const mPerLat = 110740.0;
+    for (let di = 0; di < defences.length; di++) {
+      const df = defences[di];
+      if (!df || (df.status !== "operational" && !df.allowPlanned)) continue;
+      const cap = Math.max(0, Number(df.capacity_m3) || 0);
+      const pump = Math.max(0, Number(df.pump_m3s) || 0);
+      if (cap <= 0 && pump <= 0) continue;
+      const fCol = Math.min(nx - 1, Math.max(0, Math.floor(((df.lng - west) / (east - west)) * nx)));
+      const fRow = Math.min(ny - 1, Math.max(0, Math.floor(((north - df.lat) / (north - south)) * ny)));
+      const radM = Math.max(250, Math.min(900, (Number(df.radius_m) || 600) * 0.45));
+      const cands = [];
+      for (let r = 0; r < ny; r++) {
+        const cLat = north - ((r + 0.5) / ny) * (north - south);
+        const dyM = (cLat - df.lat) * mPerLat;
+        if (Math.abs(dyM) > radM) continue;
+        const rOff = r * nx;
+        for (let c = 0; c < nx; c++) {
+          const i = rOff + c;
+          if (!active[i] || isRural[i]) continue;
+          const cLng = west + ((c + 0.5) / nx) * (east - west);
+          const dxM = (cLng - df.lng) * mPerLon;
+          const d2 = dxM * dxM + dyM * dyM;
+          if (d2 <= radM * radM) cands.push({ i, z: z[i], d2 });
+        }
+      }
+      if (cands.length === 0) {
+        // Fallback nearest active urban cell to (fRow, fCol)
+        let bestI = -1, bestD2 = Infinity;
+        for (let r = Math.max(0, fRow - 12); r < Math.min(ny, fRow + 13); r++) {
+          for (let c = Math.max(0, fCol - 12); c < Math.min(nx, fCol + 13); c++) {
+            const i = r * nx + c;
+            if (!active[i]) continue;
+            const d2 = (r - fRow) * (r - fRow) + (c - fCol) * (c - fCol);
+            if (d2 < bestD2) { bestD2 = d2; bestI = i; }
+          }
+        }
+        if (bestI >= 0) cands.push({ i: bestI, z: z[bestI], d2: 0 });
+      }
+      if (cands.length === 0) continue;
+      cands.sort((a, b) => a.z - b.z);
+      const intakeCells = cands.slice(0, 16).map((x) => x.i);
+      activeDefences.push({
+        id: df.id,
+        name_tc: df.name_tc || df.id,
+        name_en: df.name_en || df.id,
+        status: df.status || "operational",
+        year: df.year || null,
+        capacityM3: cap,
+        pumpM3s: pump,
+        storedM3: 0.0,
+        pumpedM3: 0.0,
+        intakeRateM3s: cap > 0 ? cap / 1800.0 : 0.0,
+        intakeCells
+      });
+    }
+  }
 
   // Staggered 2D arrays
   const h = new Float64Array(nCells);
@@ -2110,6 +2173,39 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
       }
     }
     hMaxGlobal = Math.max(0.05, stepMaxH);
+
+    // 6b. Operational DSD storage tanks (capacity-capped) & pumping stations (tide-independent)
+    if (activeDefences.length > 0) {
+      for (let di = 0; di < activeDefences.length; di++) {
+        const df = activeDefences[di];
+        const remCap = Math.max(0.0, df.capacityM3 - df.storedM3);
+        const maxStore = df.capacityM3 > 0 ? Math.min(remCap, df.intakeRateM3s * dt) : 0.0;
+        const maxPump = df.pumpM3s > 0 ? df.pumpM3s * dt : 0.0;
+        const wantVol = maxStore + maxPump;
+        if (wantVol <= 1e-6) continue;
+        let availVol = 0.0;
+        const cells = df.intakeCells;
+        for (let ci = 0; ci < cells.length; ci++) {
+          const idx = cells[ci];
+          if (h[idx] > 0.03) availVol += (h[idx] - 0.03) * cellArea;
+        }
+        if (availVol <= 1e-6) continue;
+        const takeVol = Math.min(wantVol, availVol * 0.7);
+        const frac = takeVol / availVol;
+        for (let ci = 0; ci < cells.length; ci++) {
+          const idx = cells[ci];
+          if (h[idx] > 0.03) {
+            h[idx] -= (h[idx] - 0.03) * frac;
+          }
+        }
+        const toStore = Math.min(maxStore, takeVol);
+        const toPump = Math.max(0.0, takeVol - toStore);
+        df.storedM3 += toStore;
+        df.pumpedM3 += toPump;
+        volDefenceOutM3 += takeVol;
+      }
+    }
+
     tS += dt;
     stepCount++;
 
@@ -2364,6 +2460,8 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
 
   let storageEndM3 = 0.0;
   let peakDomainH = 0.0;
+  let peakUrbanH = 0.0;
+  let urbanActiveCount = 0;
   let peakDomainSpd = 0.0;
   let peakDomainHaz = 0.0;
   let areaLow = 0.0, areaMed = 0.0, areaHigh = 0.0, areaExt = 0.0;
@@ -2376,6 +2474,10 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
     const mh = maxH[i];
     const hz = maxHaz[i];
     if (mh > peakDomainH) peakDomainH = mh;
+    if (!isRural[i]) {
+      urbanActiveCount++;
+      if (mh > peakUrbanH) peakUrbanH = mh;
+    }
     if (maxSpd[i] > peakDomainSpd) peakDomainSpd = maxSpd[i];
     if (hz > peakDomainHaz) peakDomainHaz = hz;
     peakFrame[i] = Math.min(255, Math.round(mh * 100));
@@ -2492,9 +2594,23 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
   }
 
   const totalInM3 = storageStartM3 + storageStart1DM3 + volRainInM3 + vRunoff1D + volUpInM3 + volCoastalInM3;
-  const totalOutStorM3 = storageEndM3 + storageEnd1DM3 + volBoundOutM3 + vOut1D;
+  const totalOutStorM3 = storageEndM3 + storageEnd1DM3 + volBoundOutM3 + vOut1D + volDefenceOutM3;
   const errorM3 = totalInM3 - totalOutStorM3;
   const errorPct = totalInM3 > 1e-6 ? (Math.abs(errorM3) / totalInM3) * 100.0 : 0.0;
+
+  const defenceSummary = activeDefences.map((df) => ({
+    id: df.id,
+    name_tc: df.name_tc,
+    name_en: df.name_en,
+    status: df.status || "operational",
+    year: df.year || null,
+    capacityM3: Math.round(df.capacityM3),
+    pumpM3s: df.pumpM3s,
+    storedM3: Math.round(df.storedM3),
+    pumpedM3: Math.round(df.pumpedM3),
+    totalCapturedM3: Math.round(df.storedM3 + df.pumpedM3),
+    utilPct: df.capacityM3 > 0 ? Math.min(100, Math.round((df.storedM3 / df.capacityM3) * 100)) : 0
+  }));
 
   return {
     type: "result",
@@ -2517,8 +2633,11 @@ function runSimulation({ requestId, lat, lng, mode, rainMmHr, drainMmHr, tideMpd
     peakPointHazard: peakPtHaz,
     peakPointRiskClass: peakPtRisk,
     peakDomainDepthM: peakDomainH,
+    peakUrbanDepthM: urbanActiveCount > 0 ? peakUrbanH : peakDomainH,
+    hasUrbanCells: urbanActiveCount > 0,
     peakDomainSpeedMs: peakDomainSpd,
     peakDomainHazard: peakDomainHaz,
+    defenceSummary,
     hazardAreaM2: {
       low: Math.round(areaLow),
       medium: Math.round(areaMed),

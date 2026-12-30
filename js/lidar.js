@@ -158,6 +158,10 @@ export class HKLidarEngine {
     this.pluvPending = new Map();
     this.pluvial = null; // legacy flag / alias once meta loaded
     this.pluvialPromise = null;
+    // Official OSM waterway & steep hillside stream mask (0=land, 1=water/river/canal, 2=hillside stream)
+    this.waterwayMask = null;
+    this.waterwayMaskPromise = null;
+    this.maskWaterways = true;
 
     this.lod2Avail = new Set();
     this.lod2Cache = new Map(); // key "gx_gy" -> { width, height, data }
@@ -402,10 +406,33 @@ export class HKLidarEngine {
     return RAIN_ZONE_ID_TO_KEY[this.rainZoneGrid[y * this.rainZoneW + x]] || "hko";
   }
 
+  async ensureWaterwayMask() {
+    if (this.waterwayMask) return this.waterwayMask;
+    if (!this.waterwayMaskPromise) {
+      this.waterwayMaskPromise = fetch("./data/waterway_mask.png?v=39")
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then((buf) => (buf ? loadRasterPixelsFromBuffer(buf) : null))
+        .then((px) => {
+          if (!px) return null;
+          const n = px.width * px.height;
+          const mask = new Uint8Array(n);
+          for (let i = 0; i < n; i++) mask[i] = px.data[i * 4];
+          this.waterwayMask = mask;
+          return mask;
+        })
+        .catch((err) => {
+          console.warn("Waterway mask load failed (showing unmasked pluvial):", err);
+          return null;
+        });
+    }
+    return this.waterwayMaskPromise;
+  }
+
   async ensurePluvial() {
+    this.ensureWaterwayMask();
     if (this.pluvMeta) return this.pluvMeta;
     if (!this.pluvMetaPromise) {
-      this.pluvMetaPromise = fetch("./data/pluvial_2d_meta.json")
+      this.pluvMetaPromise = fetch("./data/pluvial_2d_meta.json?v=39")
         .then((r) => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json();
@@ -427,9 +454,13 @@ export class HKLidarEngine {
   _getBracketScenarios(hkoRainMmHr, horizon = null) {
     const allScns = this.pluvMeta?.scenarios;
     if (!allScns || allScns.length === 0 || !hkoRainMmHr || hkoRainMmHr < 50) return null;
-    let scns = allScns;
+    if (horizon === "blackrain2023") {
+      const br23 = allScns.find((s) => s.id === "blackrain2023");
+      return br23 ? { s0: br23, s1: null, w: 1.0 } : null;
+    }
+    let scns = allScns.filter((s) => s.horizon !== "blackrain2023");
     if (horizon) {
-      const matched = allScns.filter((s) => s.horizon === horizon);
+      const matched = scns.filter((s) => s.horizon === horizon);
       if (matched.length > 0) scns = matched;
     }
     scns = scns.slice().sort((a, b) => a.hkoRefMmHr - b.hkoRefMmHr);
@@ -470,7 +501,7 @@ export class HKLidarEngine {
   }
 
   async ensurePluvialForRain(hkoRainMmHr, horizon = null) {
-    const meta = await this.ensurePluvial();
+    const [meta] = await Promise.all([this.ensurePluvial(), this.ensureWaterwayMask()]);
     if (!meta) return null;
     const br = this._getBracketScenarios(hkoRainMmHr, horizon);
     if (!br) return null;
@@ -482,7 +513,10 @@ export class HKLidarEngine {
     return { r0, r1, w: br.w, hasTwo: Boolean(br.s1 && r1) };
   }
 
-  _evalPluvDepth(pack, pixIdx) {
+  _evalPluvDepth(pack, pixIdx, maskWaterways = this.maskWaterways) {
+    if (maskWaterways && this.waterwayMask && this.waterwayMask[pixIdx] > 0) {
+      return 0;
+    }
     const invScale = 1.0 / (this.pluvMeta?.encoding?.scalePerMeter || 50);
     const p4 = pixIdx * 4;
     const d0 = pack.r0.data[p4] * invScale;
@@ -531,11 +565,12 @@ export class HKLidarEngine {
       for (let dx = -1; dx <= 1; dx++) {
         const x = cx + dx;
         if (x < 0 || x >= width) continue;
-        const d = this._evalPluvDepth(pack, y * width + x);
+        const d = this._evalPluvDepth(pack, y * width + x, this.maskWaterways);
         if (d > maxD) maxD = d;
       }
     }
 
+    const inWaterway = Boolean(this.waterwayMask && this.waterwayMask[cy * width + cx] > 0);
     let severity = 0;
     if (maxD >= 0.60) severity = 3;
     else if (maxD >= 0.30) severity = 2;
@@ -557,7 +592,8 @@ export class HKLidarEngine {
       threshold: 15,
       severity,
       rainZoneKey,
-      isCompound
+      isCompound,
+      inWaterway
     };
   }
 
@@ -1074,7 +1110,7 @@ export class HKLidarEngine {
    * Renders precomputed territory-wide 35m physical 2D shallow-water flood depths (Bates 2010,
    * horizon-matched official DSD 4-zone rainfall Table 2a-2d + Table 9 MHHW+SLR one-way tailwater), hiding < 0.15 m.
    */
-  async renderPluvialTilePng(z, x, y, rainMmHr, horizon = null) {
+  async renderPluvialTilePng(z, x, y, rainMmHr, horizon = null, maskWaterways = this.maskWaterways) {
     if (!this.ready || !rainMmHr || rainMmHr < 50) {
       return this.getEmptyTileBuffer();
     }
@@ -1128,7 +1164,7 @@ export class HKLidarEngine {
 
       for (let px = 0; px < sz; px++) {
         if (!inX[px]) continue;
-        const d = this._evalPluvDepth(pack, pRow + pXs[px]);
+        const d = this._evalPluvDepth(pack, pRow + pXs[px], maskWaterways);
         if (d >= 0.15) {
           anyPainted = true;
           u32[outRow + px] =
